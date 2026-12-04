@@ -94,9 +94,19 @@ jobs:
           - workflow: google-alerts-bright-source.yml
             max_gap_hours: 192
             extra_dispatch_flag: ""
+          # Thursday-morning edition (see weekly-newsletter.yml). A gap
+          # threshold alone recovers a skipped Thursday far too late
+          # (2026-12-03: GitHub never fired the cron, and the 192h gap
+          # would only have re-sent it Friday ~11:30), and a short one
+          # would re-dispatch every day of the week. So it also has a
+          # fixed due time: from Thursday 12:00 Santiago on, no success
+          # since then means this week's edition hasn't gone out. The
+          # workflow itself skips if one already did, so a late GitHub
+          # firing after this catch-up can't send twice.
           - workflow: weekly-newsletter.yml
             max_gap_hours: 192
             extra_dispatch_flag: ""
+            weekly_due: "4 12"
           - workflow: instagram-insights.yml
             max_gap_hours: 192
             extra_dispatch_flag: ""
@@ -165,6 +175,27 @@ jobs:
 
           LAST_EPOCH=$(date -u -d "$LAST" +%s)
           NOW_EPOCH=$(date -u +%s)
+
+          # Fixed weekly due time ("<ISO weekday> <hour>", Santiago) for
+          # entries that set weekly_due: overdue as soon as the most
+          # recent due time has passed with no success since.
+          WEEKLY_DUE="${{ matrix.weekly_due }}"
+          if [ -n "$WEEKLY_DUE" ]; then
+            read -r DUE_DOW DUE_HOUR <<< "$WEEKLY_DUE"
+            DOW=$(TZ=America/Santiago date -d "@$NOW_EPOCH" +%u)
+            BACK=$(( (DOW - DUE_DOW + 7) % 7 ))
+            DUE_DAY=$(TZ=America/Santiago date -d "@$(( NOW_EPOCH - BACK * 86400 ))" +%F)
+            DUE_EPOCH=$(TZ=America/Santiago date -d "$DUE_DAY $DUE_HOUR:00" +%s)
+            if [ "$DUE_EPOCH" -gt "$NOW_EPOCH" ]; then
+              DUE_DAY=$(TZ=America/Santiago date -d "@$(( NOW_EPOCH - (BACK + 7) * 86400 ))" +%F)
+              DUE_EPOCH=$(TZ=America/Santiago date -d "$DUE_DAY $DUE_HOUR:00" +%s)
+            fi
+            if [ "$LAST_EPOCH" -lt "$DUE_EPOCH" ]; then
+              echo "${{ matrix.workflow }}: due $DUE_DAY $DUE_HOUR:00 Santiago, last success $LAST — overdue, triggering now."
+              gh workflow run "${{ matrix.workflow }}" -R "$REPO" ${{ matrix.extra_dispatch_flag }}
+              exit 0
+            fi
+          fi
           GAP_HOURS=$(( (NOW_EPOCH - LAST_EPOCH) / 3600 ))
           echo "${{ matrix.workflow }}: last successful run $LAST (${GAP_HOURS}h ago), max_gap_hours=${{ matrix.max_gap_hours }}"
 
