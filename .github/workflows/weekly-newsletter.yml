@@ -35,6 +35,8 @@ on:
 
 permissions:
   contents: read
+  # Read-only, for the "already went out this week" check below.
+  actions: read
 
 jobs:
   send-newsletter:
@@ -59,18 +61,48 @@ jobs:
             echo "Started $(TZ=America/Santiago date +%H:%M) Santiago, past 09:00 — no wait."
           fi
 
+      # One edition per week. cron-watchdog.yml re-dispatches a Thursday
+      # GitHub skipped, and GitHub sometimes fires a "skipped" cron many
+      # hours late anyway — without this, both would send. Any successful
+      # run since Thursday 00:00 Santiago means this week's edition is out.
+      - name: Skip if this week's edition already went out
+        id: already
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          now=$(date -u +%s)
+          back=$(( ($(TZ=America/Santiago date -d "@$now" +%u) - 4 + 7) % 7 ))
+          thursday=$(TZ=America/Santiago date -d "@$(( now - back * 86400 ))" +%F)
+          since=$(date -u -d "@$(TZ=America/Santiago date -d "$thursday 00:00" +%s)" +%Y-%m-%dT%H:%M:%SZ)
+          count=$(gh api -X GET "repos/$REPO/actions/workflows/weekly-newsletter.yml/runs" \
+            -f status=success -f created=">=$since" -f per_page=1 --jq '.total_count')
+          if [ "$count" -gt 0 ]; then
+            echo "A run since $since (Thursday $thursday) already succeeded — not sending again."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No successful run since $since — sending."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.already.outputs.skip != 'true'
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: steps.already.outputs.skip != 'true'
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.already.outputs.skip != 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+        if: steps.already.outputs.skip != 'true'
 
       - name: Send the Thursday-Sunday newsletter
+        if: steps.already.outputs.skip != 'true'
         run: pnpm --filter @caldearte/curator run send-newsletter
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
