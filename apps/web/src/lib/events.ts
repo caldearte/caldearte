@@ -226,3 +226,29 @@ export async function findInWindows<D, T>(load: (w: DataWindow) => Promise<D>, f
   const hourly = await load("hourly");
   return { data: hourly, found: find(hourly) };
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// One event straight from the database, no cache. Last resort for the
+// event ficha when its id is in neither cached copy: an event inserted in
+// the last hour (by hand, or between pipeline runs) that someone visits
+// before the hourly copy refreshes. Without this the ficha rendered a
+// 404, and since 2026-11-20 (revalidate 86400) that 404 stayed cached for
+// a whole day — 2026-12-05, a DM link we sent an artist kept 404ing
+// because we had opened the ficha ourselves right after the insert.
+// Junk ids never reach the database; a query error throws (a 500 is not
+// cached, a 404 would be).
+export async function fetchApprovedEventByIdUncached(id: string, regions: RegionMeta[]): Promise<EventRecord | undefined> {
+  if (!UUID_RE.test(id)) return undefined;
+  const { data, error } = await getSupabaseClient().from("events_public").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(`Failed to fetch event ${id}: ${error.message}`);
+  if (!data) return undefined;
+  return toEventRecord(data as EventRow, new Map(regions.map((r) => [r.id, r.name])));
+}
+
+// The event ficha's lookup: daily copy, then hourly, then the database.
+export async function findEventForFicha(id: string): Promise<{ data: { events: EventRecord[]; regions: RegionMeta[] }; found: EventRecord | undefined }> {
+  const res = await findInWindows(fetchApprovedEvents, (d) => d.events.find((e) => e.id === id));
+  if (res.found) return res;
+  return { data: res.data, found: await fetchApprovedEventByIdUncached(id, res.data.regions) };
+}

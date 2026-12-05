@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { fetchApprovedEvents, findInWindows } from "@/lib/events";
+import { findEventForFicha } from "@/lib/events";
 import { fetchVenueData } from "@/lib/venues";
 import { findVenueLinkForEvent, type VenueLink } from "@/lib/venuePage";
 import { fetchArtistData } from "@/lib/artists";
@@ -59,7 +59,7 @@ export function generateStaticParams(): Array<{ id: string }> {
 
 export async function generateMetadata({ params }: { params: Promise<PageParams> }): Promise<Metadata> {
   const { id } = await params;
-  const { found: event } = await findInWindows(fetchApprovedEvents, (d) => d.events.find((e) => e.id === id));
+  const { found: event } = await findEventForFicha(id);
   if (!event) return {};
 
   const description = truncateDescription(event.description) ?? event.title;
@@ -124,7 +124,7 @@ export default async function EventPage({ params }: { params: Promise<PageParams
   const {
     data: { events, regions },
     found: event,
-  } = await findInWindows(fetchApprovedEvents, (d) => d.events.find((e) => e.id === id));
+  } = await findEventForFicha(id);
   if (!event) notFound();
 
   // The venue and artist links are niceties, never a reason for this page
