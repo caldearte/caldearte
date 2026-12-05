@@ -3071,4 +3071,40 @@ export const INSTAGRAM_ACCOUNTS: InstagramAccountConfig[] = [
   // de 12 posts de artes visuales (Franasovic 360°, proyección inmersiva
   // de marchantes.cl), resto música; volumen muy alto. O'Higgins y
   // Tarapacá siguen sin candidata nueva.
+  //
+  // 2026-12-05: dos espacios nuevos de Santiago que el equipo vio por DM
+  // y no teníamos (ninguno era fuente IG ni web).
+  {
+    username: "centro.fotografia.imagen",
+    note:
+      "Evaluada 2026-12-05 en Chrome. Centro Metropolitano de la " +
+      "Fotografía y la Imagen (CMFI), espacio nuevo de la Fundación " +
+      "Cultural LOM en Concha y Toro 29, Santiago — 12 posts y 199 " +
+      "seguidores al evaluarla, casi todos co-posts con lom_ediciones. " +
+      "Su primera muestra (\"Susan Meiselas / Latinoamérica\", inaugurada " +
+      "el 3-12) no la teníamos: se agregó a mano. lom_ediciones descartada " +
+      "como fuente (editorial, >7.800 posts, casi todo libros); los " +
+      "co-posts del CMFI aparecen igual en este feed. fixedLocation.",
+    addedAt: "2026-12-05",
+    fixedLocation: {
+      location: "Santiago",
+      placeName: "Centro Metropolitano de la Fotografía y la Imagen",
+    },
+  },
+  {
+    username: "cr.omo",
+    note:
+      "Evaluada 2026-12-05 en Chrome. (Cr) Cromo, Territorio de Creación, " +
+      "espacio artista-run dirigido por Raimundo Edwards en Av. Lira 1441, " +
+      "Matta Sur — 6 posts y 665 seguidores. Abrió el 5-12 con la colectiva " +
+      "\"BIEN VEN IDA\" (21 artistas), que llegó por DM de Andrés Rakos y " +
+      "se agregó a mano. Volumen bajo, pero es justo el circuito " +
+      "independiente que no cubrimos. fixedLocation.",
+    addedAt: "2026-12-05",
+    fixedLocation: { location: "Santiago", placeName: "(Cr) Cromo" },
+  },
+  // Descartadas en la misma revisión (2026-12-05): archivosudp — cuenta
+  // universitaria (472 posts) de archivo, visitas y actividades, con
+  // expos ocasionales; su muestra de Lemebel se agregó a mano.
+  // lom_ediciones — ver la nota del CMFI.
 ];
