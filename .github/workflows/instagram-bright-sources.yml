@@ -55,16 +55,20 @@ name: Run Instagram Bright Sources
 # ZERO_YIELD_CHECKS_BEFORE_INACTIVE 52 → 156 so the dormancy backstop
 # still means ~6 months at 6 checks/week, and cron-watchdog.yml's
 # max_gap_hours for this workflow 120 → 54 (worst gap Sat → Mon, 48h).
+#
+# 11:00 Santiago on Supabase's clock, 2026-12-19: the pg_cron job
+# `instagram-search-clock` (migration 20261220150000) dispatches this, so the
+# search is done before the 17:00 carousel and before the daily digest. The
+# schedule below is the fallback; it skips if a search ran in the last 23 h
+# (instagram-discovery/recent-run.ts), so Apify isn't paid twice.
 on:
   workflow_dispatch: {}
   schedule:
     # Not minute 0 — see event-discovery.yml's own comment (top-of-hour
-    # congestion, real 26-51min delays observed 2026-08-23). Same Sun/Wed
-    # slot this ran at before the 2026-08-26 cadence bump — 1h after
-    # headless-bright-sources.yml (07:12), 1h before google-alerts-
-    # bright-source.yml (09:22, whose own comment still says "1h after
-    # Instagram" — this keeps that true).
-    - cron: "17 8 * * 1-6" # Every Monday through Saturday, ~08:17 UTC
+    # congestion, real 26-51min delays observed 2026-08-23). After the
+    # clock's 11:00 Santiago (14:00/15:00 UTC) all year, so even a punctual
+    # GitHub finds that run done.
+    - cron: "17 16 * * 1-6" # Monday through Saturday, 13:17 Santiago (12:17 in winter)
 
 permissions:
   contents: read
@@ -104,6 +108,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          SKIP_IF_RECENT_RUN: ${{ github.event_name == 'schedule' }}
           # Shadow-mode model comparison pilot (2026-09-04) — optional: if
           # unset, apps/curator/src/lib/model-comparison.ts no-ops entirely.
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

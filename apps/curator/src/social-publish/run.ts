@@ -70,7 +70,9 @@ type Zone = "santiago" | "regiones";
 // own cover slide instead of ending on the closing one. Unset: one
 // nationwide carousel, closing slide.
 // `postedSince`: carousels published from then on belong to this plan.
-type PostingPlan = { start: string; end: string; when: When; opener: string; postedSince: Date; zones?: Zone[] };
+// `sameDay` set: the carousel can also open with that day's own openings.
+type SameDay = { date: string; opener: string };
+type PostingPlan = { start: string; end: string; when: When; opener: string; postedSince: Date; zones?: Zone[]; sameDay?: SameDay };
 
 const METROPOLITANA = "Región Metropolitana de Santiago";
 
@@ -133,12 +135,24 @@ function mondayOfWeek(dateStr: string): string {
 // replaces the closing slide) holds everything 5 and 6 of those 8 weeks;
 // the cover says "+N más en caldearte.com" for the rest.
 //
-// The run starts at 19:30 Santiago (Supabase's clock, or GitHub's schedule
+// The run starts at 17:00 Santiago (Supabase's clock, or GitHub's schedule
 // waiting inside publish-social.yml), so "from 14:00" is the normal one. A
 // run before 14:00 is a late catch-up (watchdog retry of a failed evening
 // run, a manual dispatch): it posts YESTERDAY evening's window, from today
 // on — run() drops whatever already started. Any other day is a no-op, and
 // an empty window still results in no post at all, by design.
+//
+// 2026-12-19 (Daniel): 17:00 instead of 19:30, before people leave work, and
+// Tuesday's and Thursday's carousels also take in THAT evening's openings
+// not announced yet — venues often post the same day. Measured over two
+// months: 20 such openings from 18:00 on (18 of them Thursdays), when 62 of
+// those two days' 75 openings start. Sunday had none, so it's left out.
+// Captions name the weekday, never "hoy": the feed can show a post a day late.
+const SAME_DAY_POSTING_DOWS = [2, 4];
+const SAME_DAY_FROM_HOUR = 18;
+// Too close to its opening to be useful. Regiones counts from its own
+// publishing time, 40 min after Santiago's.
+const SAME_DAY_MIN_LEAD_MS = 45 * 60_000;
 const WINDOW_DAYS_BY_POSTING_DOW: Record<number, number> = { 0: 2, 2: 2, 4: 3 }; // Sun=0..Sat=6
 const WEEKDAY_NAMES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
@@ -157,9 +171,14 @@ function postingPlanFor(now: Date): PostingPlan | null {
   const end = addDays(start, windowDays - 1);
   const postedSince = santiagoHourToUtc(postingDay, EVENING_START_HOUR);
   const weekend = dowOf(start) === 5;
-  if (weekend) return { start, end, postedSince, when: "finde", opener: "Este fin de semana", zones: ["santiago", "regiones"] };
-  const opener = evening ? `Este ${WEEKDAY_NAMES[dowOf(start)]} y ${WEEKDAY_NAMES[dowOf(end)]}` : "Hoy y mañana";
-  return { start, end, postedSince, when: "proximos", opener };
+  const days = `${WEEKDAY_NAMES[dowOf(start)]} y ${WEEKDAY_NAMES[dowOf(end)]}`;
+  const postingDayName = WEEKDAY_NAMES[dowOf(postingDay)];
+  const sameDay =
+    evening && SAME_DAY_POSTING_DOWS.includes(dowOf(postingDay))
+      ? { date: postingDay, opener: weekend ? `Este ${postingDayName} y fin de semana` : `Este ${postingDayName}, ${days}` }
+      : undefined;
+  if (weekend) return { start, end, postedSince, when: "finde", opener: "Este fin de semana", zones: ["santiago", "regiones"], sameDay };
+  return { start, end, postedSince, when: "proximos", opener: evening ? `Este ${days}` : "Hoy y mañana", sameDay };
 }
 
 function toSocialEvent(e: EventWithRegion): SocialEvent {
@@ -259,6 +278,14 @@ function coverSlideUrl(zone: Zone, window: { start: string; end: string }, leftO
   const params = new URLSearchParams({ zona: zone, desde: window.start, hasta: window.end });
   if (leftOut > 0) params.set("mas", String(leftOut));
   return `${SITE_URL}/api/social/portada?${params.toString()}`;
+}
+
+// Whether an opening on the posting day itself can still be announced: a
+// confirmed hour, from 18:00 on, with time left to get there.
+function isSameDayAnnounceable(e: SocialEvent, date: string, publishAt: Date): boolean {
+  if (!e.openingDatetime || !e.openingTimeConfirmed) return false;
+  const earliest = Math.max(santiagoHourToUtc(date, SAME_DAY_FROM_HOUR).getTime(), publishAt.getTime() + SAME_DAY_MIN_LEAD_MS);
+  return new Date(e.openingDatetime).getTime() >= earliest;
 }
 
 export interface RunDeps {
@@ -433,21 +460,29 @@ export async function run(deps: RunDeps = {}): Promise<void> {
 
   let publishedBefore = false;
   for (const zone of pending) {
-    const zoneEvents = zone ? socialEvents.filter((e) => zoneById.get(e.id) === zone) : socialEvents;
+    const { sameDay } = window;
+    const publishAt = new Date(now.getTime() + (publishedBefore ? ZONE_GAP_MS : 0));
+    const zoneEvents = socialEvents
+      .filter((e) => !zone || zoneById.get(e.id) === zone)
+      .filter((e) => !sameDay || !e.openingDatetime || santiagoDate(e.openingDatetime) !== sameDay.date || isSameDayAnnounceable(e, sameDay.date, publishAt));
     const label = zone ? ` (${zone})` : "";
-    const selected = selectUpcoming(zoneEvents, window, alreadyPostedIds);
+    const selected = selectUpcoming(zoneEvents, { start: sameDay?.date ?? window.start, end: window.end }, alreadyPostedIds);
     if (selected.length === 0) {
       console.log(`[social-publish] ${today}: nothing eligible for ${window.start}..${window.end}${label}, skipping.`);
       continue;
     }
+    // Only a carousel that really shows something from today says so on its
+    // cover and caption. Sorted by date, so today's always come first.
+    const withSameDay = sameDay && santiagoDate(selected[0].openingDatetime!) === sameDay.date;
+    const shown = withSameDay ? { start: sameDay.date, end: window.end } : { start: window.start, end: window.end };
 
     // A zone's carousel swaps the closing slide for its cover (first), same
     // 9 events either way.
     const dynamicSlides = selected.slice(0, MAX_EVENT_SLIDES);
-    const leftOut = countLeftOut(zoneEvents, window, dynamicSlides);
+    const leftOut = countLeftOut(zoneEvents, shown, dynamicSlides);
     const flyers = dynamicSlides.map((e) => buildFlyerUrl(e, comunaAndRegionById.get(e.id) ?? { comuna: null, region: "" }));
-    const imageUrls = zone ? [coverSlideUrl(zone, window, leftOut), ...flyers] : [...flyers, closingSlideUrl(leftOut, window.when)];
-    const caption = captionFor(window.opener, zone);
+    const imageUrls = zone ? [coverSlideUrl(zone, shown, leftOut), ...flyers] : [...flyers, closingSlideUrl(leftOut, window.when)];
+    const caption = captionFor(withSameDay ? sameDay.opener : window.opener, zone);
     // Instagram-only — the "Con: @handle" line names Instagram accounts
     // (venue/artist), which don't correspond to any real Facebook page or
     // profile. Posting that same text to Facebook would just show up as
@@ -457,7 +492,7 @@ export async function run(deps: RunDeps = {}): Promise<void> {
 
     if (dryRun) {
       console.log(
-        `[social-publish] DRY RUN — would publish a carousel${label} with ${dynamicSlides.length} event(s) + ${zone ? "cover" : "closing"} slide (window ${window.start}..${window.end}).\n` +
+        `[social-publish] DRY RUN — would publish a carousel${label} with ${dynamicSlides.length} event(s) + ${zone ? "cover" : "closing"} slide (window ${shown.start}..${shown.end}).\n` +
           `  Instagram caption: ${instagramCaption}\n` +
           `  Facebook caption: ${caption}\n` +
           imageUrls.map((url, i) => `  [${i + 1}/${imageUrls.length}] ${url}`).join("\n"),
@@ -469,7 +504,7 @@ export async function run(deps: RunDeps = {}): Promise<void> {
       console.log(`[social-publish] waiting ${ZONE_GAP_MS / 60_000} min before the next carousel.`);
       await sleep(ZONE_GAP_MS);
     }
-    console.log(`[social-publish] publishing a carousel${label} with ${dynamicSlides.length} event(s) + ${zone ? "cover" : "closing"} slide (window ${window.start}..${window.end}).`);
+    console.log(`[social-publish] publishing a carousel${label} with ${dynamicSlides.length} event(s) + ${zone ? "cover" : "closing"} slide (window ${shown.start}..${shown.end}).`);
     const publishedId = await publish(instagramConfig, imageUrls, instagramCaption);
     publishedBefore = true;
     console.log(`[social-publish] published, Instagram media id ${publishedId}.`);

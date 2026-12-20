@@ -50,10 +50,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Sun/Tue/Thu/Fri at ~19:30 Santiago since 2026-10-16 (its job
-          # starts hours early and waits — see publish-social.yml) — worst
-          # real gap is 48h (Fri→Sun, Sun→Tue, Tue→Thu), + the same 6h
-          # buffer the daily entries use. Was 96h for the old Mon/Wed/Fri
+          # Sun/Tue/Thu at 17:00 Santiago (Supabase's clock — see
+          # publish-social.yml). 48h between posts + the same 6h buffer the
+          # daily entries use; on the 72h from Thursday to Sunday it
+          # dispatches a run that exits as "nothing scheduled". Was 96h for the old Mon/Wed/Fri
           # (72h Fri→Mon). A catch-up dispatch is safe: run.ts posts nothing
           # if that window's carousels already went out, and one before
           # 14:00 posts the previous evening's window.

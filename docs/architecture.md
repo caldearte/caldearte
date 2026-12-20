@@ -873,8 +873,15 @@ Thursday. GitHub still publishes.
   `net._http_response`; 204 means accepted.
 - **Stop it:** `select cron.unschedule('publish-social-clock');`
 
-Only the carousel uses this clock for now. If it holds for two weeks, the
-newsletter and the daily discovery run are the next candidates.
+**Same clock, 17:00 and the daily search (migration `20261220150000`).** The
+carousel moved from 19:30 to 17:00 so Tuesday's and Thursday's can announce
+that same evening (see roadmap.md). That only works if the day's Instagram
+search is already done, and on GitHub's schedule it finished after 17:00 in 12
+of 24 runs, so `instagram-search-clock` now starts it at 11:00 Santiago,
+Monday to Saturday. GitHub's schedule stays as its fallback too, and skips when
+a good search started in the last 23 h: Apify bills every check, even the empty
+ones. Both jobs call `private.dispatch_workflow_at(workflow, days, hour, …)`.
+The newsletter is the next candidate if this holds for two weeks.
 
 ## Cron watchdog (2026-08-28)
 
