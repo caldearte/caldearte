@@ -105,8 +105,8 @@ export async function run(deps: HeadlessRunDeps = {}): Promise<void> {
   console.log(`[headless-discovery] fetched ${activities.length} MAVI activity(ies)`);
 
   if (activities.length > 0) {
-    // Only when something came back: an empty result can't be told apart
-    // from a failed fetch here, and this log must not claim a read it can't.
+    // Only when something came back (a failed fetch throws before this): an
+    // empty listing is more likely a changed API than a museum with no shows.
     await recordSourceFetches(
       getSupabaseClient(),
       [{ pipeline: "headless", sourceKey: MAVI_SOURCE_URL, location: MAVI_FIXED_LOCATION.location, itemsCount: activities.length }],

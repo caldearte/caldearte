@@ -54,25 +54,55 @@ export function parseMaviActivities(json: StrapiActivitiesResponse): MaviActivit
   }));
 }
 
-// Never throws — a broken/changed API shape or a Playwright launch failure
-// must not take down the whole headless-discovery run, same defensive
-// posture as event-discovery/sources.ts's fetchBrightSources.
-export async function fetchMaviActivities(): Promise<MaviActivity[]> {
-  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+const FETCH_ATTEMPTS = 2;
+const TIMEOUT_MS = 30000;
+
+// The slice of Playwright's Page this file uses, so the failure paths are
+// testable without launching a browser.
+export interface MaviPage {
+  waitForResponse(
+    predicate: (res: { url(): string }) => boolean,
+    options: { timeout: number },
+  ): Promise<{ ok(): boolean; status(): number; json(): Promise<unknown> }>;
+  goto(url: string, options: { waitUntil: "domcontentloaded"; timeout: number }): Promise<unknown>;
+}
+
+// Both waits go through one Promise.all so neither can be left without a
+// handler: when goto timed out first, the pending waitForResponse used to
+// reject unhandled and crash the process past the caller's try/catch (real
+// failures 2026-12-16 and 2026-12-19). It also no longer waits for
+// "networkidle" — only the API response matters, and one slow third-party
+// request was enough to time the whole page out.
+export async function readMaviActivities(page: MaviPage): Promise<MaviActivity[]> {
+  const [response] = await Promise.all([
+    page.waitForResponse((res) => res.url().includes(MAVI_API_URL_FRAGMENT), { timeout: TIMEOUT_MS }),
+    page.goto(MAVI_LISTING_URL, { waitUntil: "domcontentloaded", timeout: TIMEOUT_MS }),
+  ]);
+  if (!response.ok()) throw new Error(`MAVI API responded ${response.status()}`);
+  return parseMaviActivities((await response.json()) as StrapiActivitiesResponse);
+}
+
+async function fetchOnce(): Promise<MaviActivity[]> {
+  const browser = await chromium.launch();
   try {
-    browser = await chromium.launch();
-    const page = await browser.newPage();
-    const responsePromise = page.waitForResponse((res) => res.url().includes(MAVI_API_URL_FRAGMENT), {
-      timeout: 30000,
-    });
-    await page.goto(MAVI_LISTING_URL, { waitUntil: "networkidle", timeout: 30000 });
-    const response = await responsePromise;
-    const json = (await response.json()) as StrapiActivitiesResponse;
-    return parseMaviActivities(json);
-  } catch (err) {
-    console.error(`[headless-discovery] failed to fetch MAVI activities: ${(err as Error).message}`);
-    return [];
+    return await readMaviActivities(await browser.newPage());
   } finally {
-    await browser?.close();
+    await browser.close();
+  }
+}
+
+// Retries once, then throws. MAVI is this run's only source, so a failed
+// fetch must leave the workflow red (cron-watchdog re-dispatches it) rather
+// than pass as a green run with nothing new.
+export async function fetchMaviActivities(fetchOnceFn: () => Promise<MaviActivity[]> = fetchOnce): Promise<MaviActivity[]> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetchOnceFn();
+    } catch (err) {
+      console.error(
+        `[headless-discovery] MAVI fetch failed (attempt ${attempt}/${FETCH_ATTEMPTS}): ${(err as Error).message}`,
+      );
+      if (attempt >= FETCH_ATTEMPTS) throw err;
+    }
   }
 }

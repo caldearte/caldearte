@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseMaviActivities } from "./mavi-headless.js";
+import { fetchMaviActivities, parseMaviActivities, readMaviActivities, type MaviPage } from "./mavi-headless.js";
 
 // Shape captured from a real probe against api.agenda.uc.cl (2026-07-20),
 // trimmed to the fields parseMaviActivities actually reads.
@@ -44,4 +44,54 @@ test("parseMaviActivities handles a missing mainImage/place gracefully", () => {
 
 test("parseMaviActivities handles an empty listing", () => {
   assert.deepEqual(parseMaviActivities({ data: [] }), []);
+});
+
+test("readMaviActivities leaves no unhandled rejection when goto fails before the API response times out", async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (err: unknown) => unhandled.push(err);
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const page: MaviPage = {
+      waitForResponse: () => new Promise((_, reject) => setTimeout(() => reject(new Error("response timeout")), 10)),
+      goto: async () => {
+        throw new Error("goto timeout");
+      },
+    };
+    await assert.rejects(readMaviActivities(page), /goto timeout/);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+});
+
+test("readMaviActivities rejects a non-OK API response instead of parsing it", async () => {
+  const page: MaviPage = {
+    waitForResponse: async () => ({ ok: () => false, status: () => 403, json: async () => ({}) }),
+    goto: async () => null,
+  };
+  await assert.rejects(readMaviActivities(page), /403/);
+});
+
+test("fetchMaviActivities recovers on the second attempt", async () => {
+  let calls = 0;
+  const result = await fetchMaviActivities(async () => {
+    calls++;
+    if (calls === 1) throw new Error("timeout");
+    return parseMaviActivities(REAL_SHAPE_SAMPLE);
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.length, 1);
+});
+
+test("fetchMaviActivities throws after two failures, so the run goes red instead of looking empty", async () => {
+  let calls = 0;
+  await assert.rejects(
+    fetchMaviActivities(async () => {
+      calls++;
+      throw new Error("timeout");
+    }),
+    /timeout/,
+  );
+  assert.equal(calls, 2);
 });
