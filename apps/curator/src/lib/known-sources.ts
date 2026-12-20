@@ -749,6 +749,25 @@ export const KNOWN_SOURCES: KnownSource[] = [
     },
   },
   {
+    url: "https://www.uoh.cl/wp-json/wp/v2/posts?categories=241&per_page=10&_embed=1",
+    note:
+      'Universidad de O\'Higgins — noticias, categoría "Vinculación" (id 241) — encontrada 2026-12-19 en la 3ª ronda de regiones. Tiene sala de exposiciones propia en el Campus Rancagua y ninguna de sus muestras de 2026 estaba en la base. Su Instagram (@la_uoh) no sirve: admisión y deportes.\n\nMismo caso que noticias.udec.cl: feed de noticias, no de eventos, así que lleva includeFilter. Medido contra los 55 posts de la categoría (mayo-diciembre 2026): pasan 12, entre ellos las 7 exposiciones distintas; el resto son conciertos de la orquesta, cine y cursos. El filtro mira título y bajada (excerpt), NO el cuerpo: content.rendered arrastra al final un bloque de noticias relacionadas, y con él pasaban 23 de 55.\n\nSin fixedLocation: también inaugura fuera de Rancagua (Pichilemu, octubre 2026). El texto suele decir la sede y la fecha de cierre. Sin fecha estructurada.\n\nper_page=10: ~2 posts por semana, o sea ~5 semanas de margen, y el sitio es lento (23 s medidos con 20 y _embed).',
+    lastReviewedAt: "2026-12-19",
+    extractor: {
+      kind: "wordpressRestApi",
+      titleField: "title.rendered",
+      linkField: "link",
+      imageField: "_embedded.wp:featuredmedia.0.source_url",
+      descriptionField: "content.rendered",
+      descriptionRegex: /\[vc_column_text[^\]]*\]([\s\S]*?)\[vc_section/,
+      publishedDateField: "date",
+      includeFilter: {
+        pattern: /\bexposici[oó]n(es)?\b|\bexpon(e|en|ga)\b|\bexhib|\bmuestra\b|\bartes? visual/i,
+        fields: ["title.rendered", "excerpt.rendered"],
+      },
+    },
+  },
+  {
     url: "https://www.mhnv.gob.cl/cartelera",
     note:
       "Museo de Historia Natural de Valparaíso (MHNV) — encontrada 2026-08-25 " +
