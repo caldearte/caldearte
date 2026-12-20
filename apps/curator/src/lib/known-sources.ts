@@ -768,6 +768,23 @@ export const KNOWN_SOURCES: KnownSource[] = [
     },
   },
   {
+    url: "https://teatrodellago.cl/wp-json/tribe/events/v1/events?categories=exposicion&start_date=2026-01-01&per_page=50",
+    note:
+      "Teatro del Lago, Frutillar — encontrada 2026-12-20 en la medición de cobertura (\"Encuentro de la luz\", Mario Carreño, no estaba en la base). Agenda del plugin The Events Calendar, que se puede pedir solo por la categoría \"exposicion\": 3 muestras en 2026, sin los conciertos que llenan su Instagram (@teatrodellago, descartado). Fechas estructuradas. start_date fijo: sin él la respuesta salió vacía.",
+    lastReviewedAt: "2026-12-20",
+    extractor: {
+      kind: "wordpressRestApi",
+      resultsField: "events",
+      titleField: "title",
+      linkField: "url",
+      imageField: "image.url",
+      descriptionField: "description",
+      startDateField: "start_date",
+      endDateField: "end_date",
+    },
+    fixedLocation: { location: "Frutillar", placeName: "Teatro del Lago" },
+  },
+  {
     url: "https://www.mhnv.gob.cl/cartelera",
     note:
       "Museo de Historia Natural de Valparaíso (MHNV) — encontrada 2026-08-25 " +
