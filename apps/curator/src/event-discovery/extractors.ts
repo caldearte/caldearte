@@ -515,6 +515,12 @@ export interface WordpressRestConfig {
   linkField: string; // e.g. "meta.link_al_evento"
   imageField: string; // e.g. "meta.imagen_evento"
   descriptionField?: string; // e.g. "meta.extracto_corto"
+  // Narrows descriptionField's raw value to capture group 1 before it is
+  // cleaned. Real need, uoh.cl (2026-12-19): the body is a whole page
+  // builder layout, with a breadcrumb before the article and a "Te
+  // Recomendamos" block of unrelated news after it, all of which would be
+  // published as the event's description. No match keeps the whole value.
+  descriptionRegex?: RegExp;
   startDateField?: string; // e.g. "meta.fecha_de_inicio" (YYYYMMDD or YYYY-MM-DD)
   endDateField?: string; // e.g. "meta.fecha_de_termino" (YYYYMMDD or YYYY-MM-DD)
   // Real find, chilecultura.gob.cl (2026-07-28): unlike parquecultural.cl,
@@ -616,6 +622,10 @@ function formatWpDate(raw: string | undefined): string | null {
 // opening hours, NOT the inauguración time — the real one, when there is
 // one, lives in the description field's free text (rawDateText), so
 // Haiku still reads that for openingDatetime specifically.
+// WPBakery shortcodes ("[vc_row]", "[/vc_column_text]") that a site's REST
+// API serves unrendered inside content.rendered (uoh.cl, 2026-12-19).
+const PAGE_BUILDER_SHORTCODE = /\[\/?vc_[^\]]*\]/g;
+
 export function extractWordpressItems(items: unknown[], config: WordpressRestConfig, fallbackUrl: string): BrightSourceItem[] {
   const includedItems = config.includeFilter
     ? items.filter((item) => {
@@ -639,7 +649,8 @@ export function extractWordpressItems(items: unknown[], config: WordpressRestCon
   return filteredItems.map((item) => {
     const title = getStringPath(item, config.titleField) ?? "(sin título)";
     const rawDescription = getStringPath(item, config.descriptionField);
-    const description = rawDescription ? collapseWhitespace(rawDescription) || null : null;
+    const narrowedDescription = (config.descriptionRegex && rawDescription?.match(config.descriptionRegex)?.[1]) || rawDescription;
+    const description = narrowedDescription ? collapseWhitespace(narrowedDescription.replace(PAGE_BUILDER_SHORTCODE, " ")) || null : null;
     return {
       title,
       sourceUrl: getStringPath(item, config.linkField) ?? fallbackUrl,

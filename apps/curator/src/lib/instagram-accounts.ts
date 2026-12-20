@@ -1348,16 +1348,6 @@ export const INSTAGRAM_ACCOUNTS: InstagramAccountConfig[] = [
     addedAt: "2026-08-27",
   },
   {
-    username: "laescalagaleria",
-    note:
-      "La Escala Galería, Valparaíso — arte emergente, venta de obras " +
-      "originales, 12,6 mil seguidores, highlight propio " +
-      "\"Exposiciones\". Encontrada buscando \"galería arte Valparaíso\" " +
-      "en Instagram. fixedLocation.",
-    addedAt: "2026-08-27",
-    fixedLocation: { location: "Valparaíso", placeName: "La Escala Galería" },
-  },
-  {
     username: "estampa_valparaiso",
     note:
       "Estampa Valparaíso — colectivo de grabadores de la región de " +
@@ -1506,18 +1496,6 @@ export const INSTAGRAM_ACCOUNTS: InstagramAccountConfig[] = [
       "fixedLocation.",
     addedAt: "2026-08-27",
     fixedLocation: { location: "Quillota", placeName: "Centro Cultural Leopoldo Silva Reynoard" },
-  },
-  {
-    username: "mamchiloe",
-    note:
-      "Museo de Arte Moderno Chiloé — \"Centro activo de Arte " +
-      "contemporáneo\", 15,3 mil seguidores. Inauguración real " +
-      "confirmada (\"Muestra Regional\", 22 de agosto de 2026). " +
-      "Encontrada buscando \"galería arte Castro Chiloé\" en " +
-      "Instagram. Comuna exacta no verificada con certeza (sitio " +
-      "mamchiloe.cl no accesible al evaluar) — sin fixedLocation " +
-      "deliberado, Haiku infiere por post.",
-    addedAt: "2026-08-27",
   },
   {
     username: "centroculturalvillarricaliquen",
@@ -3107,4 +3085,116 @@ export const INSTAGRAM_ACCOUNTS: InstagramAccountConfig[] = [
   // universitaria (472 posts) de archivo, visitas y actividades, con
   // expos ocasionales; su muestra de Lemebel se agregó a mano.
   // lom_ediciones — ver la nota del CMFI.
+  //
+  // Ronda 2026-12-19: tercera pasada de regiones, por las ocho más débiles
+  // (Araucanía, Ñuble, Coquimbo, Maule, Arica, O'Higgins, Antofagasta,
+  // Magallanes) más Aysén. ~30 cuentas leídas en el navegador sin login
+  // (12 posts recientes cada una). Criterio: al menos una exposición en la
+  // muestra que NO estuviera en events. O'Higgins se cubrió por web
+  // (uoh.cl, known-sources.ts).
+  {
+    username: "museoaysen",
+    note:
+      "Evaluada 2026-12-19 (3ª ronda de regiones). Museo Regional de Aysén, " +
+      "Coyhaique — 14 mil seguidores, 1.419 posts, pocos por semana. Ya " +
+      "leemos su web (museoregionalaysen.gob.cl), pero ese día la cartelera " +
+      "decía \"no hay eventos vigentes\" mientras su Instagram anunciaba " +
+      "\"Contar el mar(itorio) II\", inaugurada el 18-12 y abierta todo el " +
+      "verano: no la teníamos. Se suma a la web, no la reemplaza. Resto: " +
+      "conciertos y visitas escolares. fixedLocation.",
+    addedAt: "2026-12-19",
+    fixedLocation: { location: "Coyhaique", placeName: "Museo Regional de Aysén" },
+  },
+  {
+    username: "museoarrau",
+    note:
+      "Evaluada 2026-12-19 (3ª ronda de regiones). Museo Claudio Arrau León, " +
+      "Chillán — 7,3 mil seguidores, 606 posts. Es un museo de música, pero " +
+      "usa sus muros para muestras de artistas de la región: \"Fragmentos de " +
+      "Ñuble, tomo 1\" (acuarelas, inaugurada el 17-12), que no teníamos. " +
+      "También publica muestras de cierre de taller y jornadas de piano, que " +
+      "la curaduría filtra. fixedLocation.",
+    addedAt: "2026-12-19",
+    fixedLocation: {
+      location: "Chillán",
+      placeName: "Museo Claudio Arrau León",
+      address: "Claudio Arrau 558, Chillán",
+    },
+  },
+  {
+    username: "bibliotecaregionalantofagasta",
+    note:
+      "Evaluada 2026-12-19 (3ª ronda de regiones). Biblioteca Regional de " +
+      "Antofagasta — 12 mil seguidores, 6.631 posts. Reabrió en diciembre de " +
+      "2026 tras casi un año de obras, con sala de exposiciones propia. Dos " +
+      "muestras vigentes que no teníamos: \"Colores del Norte\" (óleos, hasta " +
+      "el 31-12) y una de arpilleras en el hall (hasta el 23-12). El resto " +
+      "es fomento lector y lanzamientos de libros: revisar su rendimiento en " +
+      "la próxima re-medición. fixedLocation.",
+    addedAt: "2026-12-19",
+    fixedLocation: {
+      location: "Antofagasta",
+      placeName: "Biblioteca Regional de Antofagasta",
+      address: "Jorge Washington 2623, Antofagasta",
+    },
+  },
+  {
+    username: "centroculturaldelautaro",
+    note:
+      "Evaluada 2026-12-19 (3ª ronda de regiones), al límite. Centro " +
+      "Cultural de Lautaro (Araucanía) — 2 mil seguidores, 586 posts. Tiene " +
+      "exposiciones en el hall: \"Raíces\", esculturas en madera nativa (hasta " +
+      "el 30-12), que no teníamos; \"Paisaje y Territorio\" (octubre) nos " +
+      "había llegado solo por galeriauct. Feed mixto (danza, circo, " +
+      "conciertos) y 1 de 12 posts sobre una muestra: quitarla si no rinde " +
+      "en la próxima re-medición. fixedLocation.",
+    addedAt: "2026-12-19",
+    fixedLocation: { location: "Lautaro", placeName: "Centro Cultural de Lautaro" },
+  },
+  {
+    username: "bodegonlosvilos",
+    note:
+      "Evaluada 2026-12-19 (3ª ronda de regiones). Bodegón Cultural Los " +
+      "Vilos (Coquimbo) — 6,4 mil seguidores, 938 posts, ~2 por semana. Sala " +
+      "de arte contemporáneo con residencias y exposiciones todo el año; sus " +
+      "dos muestras anteriores nos llegaron de rebote (galerianac, " +
+      "chilecultura). La vigente, abierta el 3-12 y hasta el 26-12, no la " +
+      "teníamos. También danza y coros. fixedLocation.",
+    addedAt: "2026-12-19",
+    fixedLocation: { location: "Los Vilos", placeName: "Bodegón Cultural Los Vilos" },
+  },
+  {
+    username: "mmborgatello",
+    note:
+      "Evaluada 2026-12-19 (3ª ronda de regiones), al límite. Museo " +
+      "Salesiano Maggiorino Borgatello, Punta Arenas — 2,7 mil seguidores, " +
+      "92 posts en total (costo casi cero). Museo de historia y etnografía, " +
+      "pero el 15-12 abrió una sala de exposiciones temporales con \"Umbral\" " +
+      "(fotografías y registros sonoros de 1919-1924, hasta el 28-2), que no " +
+      "teníamos. Magallanes tenía una sola cuenta propia. fixedLocation.",
+    addedAt: "2026-12-19",
+    fixedLocation: { location: "Punta Arenas", placeName: "Museo Salesiano Maggiorino Borgatello" },
+  },
+  // Descartadas en la misma ronda (2026-12-19):
+  // Sin exposiciones en la muestra — centroculturalplc (música),
+  // vinculacion_ufro (teatro, poesía, gestión; su Sala de Artes sí programa,
+  // mirar de nuevo en marzo), ext_ucm (coro y cine; ídem, tiene galerías en
+  // Talca y Curicó), corporaciondeculturatalca, cecreaporvenir,
+  // culturasmagallanes (agenda de la Seremi), bibliotecaregionaldeaysen,
+  // la_uoh (admisión y deportes: sus muestras salen en uoh.cl).
+  // Solo muestras escolares o de museo — museolimari, laideacultural
+  // (espacio comunitario, casi todo posts de terceros),
+  // museoregionaldemagallanes (cerrado al público desde 2023), museoarica
+  // (historia local), campusvillarricauc (ilustración en su biblioteca).
+  // Todo llega ya por cuentas seguidas — vis_ex.lab y curatorialencontexto
+  // (co-posts de komespaciocreacion), arteypuntocl (Judas, Casa Varas),
+  // artes_visuales_uctemuco (docencia; las muestras van por galeriauct).
+  // Muertas o en pausa — culturaangol (2022), ovallecultura (2016),
+  // casaazuldelarte (Punta Arenas, cerrada desde enero de 2026),
+  // galeriachilearte (Coquimbo: efemérides, sin muestra fechada).
+  // extension_utalca — sigue descartada por su cartelera mixta, pero tenía
+  // una muestra que no nos llegó por nuga.utalca: candidata a reconsiderar.
+  // calamacultural — sigue removida (decisión del 2026-09-28): 1 de 12 posts
+  // anunciaba una muestra en su Galería Pablo Neruda. Arica y Maule quedan
+  // sin candidata nueva.
 ];
