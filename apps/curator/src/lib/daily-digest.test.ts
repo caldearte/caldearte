@@ -352,3 +352,12 @@ test("buildDailyDigestBody/HtmlBody: Apify status line flags the included credit
   assert.match(html, /CRÉDITO DEL PLAN AGOTADO/);
   assert.match(html, /color:#b3261e/, "the over-limit status must render in the warning color, not the default gray");
 });
+
+test("warnings go first in both bodies, escaped in HTML, and leave no trace when there are none", () => {
+  const summary = { ...summaryWith([]), warnings: ["La llave <x> vence pronto"] };
+  const text = buildDailyDigestBody(summary);
+  assert.ok(text.indexOf("⚠️ La llave <x> vence pronto") < text.indexOf("FUENTES QUE CORRIERON"));
+  assert.match(text, /⚠️ La llave/);
+  assert.match(buildDailyDigestHtmlBody(summary), /⚠️ La llave &lt;x&gt; vence pronto/);
+  assert.doesNotMatch(buildDailyDigestBody(summaryWith([])), /⚠️/);
+});

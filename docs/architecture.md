@@ -851,6 +851,31 @@ nearly every time. If GitHub ever gets punctual the sleep is ~8 h, over the
 not at all. The other crons keep plain schedules: nothing they do is
 time-critical.
 
+**Update 2026-12-19 — Supabase is the carousel's clock.** The drift grew past
+what waiting can absorb: from 2026-11-24 to 2026-12-17 only 3 of 11 carousels
+went out on time, runs started up to 22 h late and Tuesday 12-01's never
+posted. The watchdog runs on the same schedule, so it was late too. Now a
+pg_cron job (`publish-social-clock`, migration `20261220020000`) calls
+GitHub's `workflow_dispatch` at 19:30 Santiago on Sunday, Tuesday and
+Thursday. GitHub still publishes.
+
+- **Token:** a fine-grained GitHub token, this repo only, "Actions: read and
+  write", in Supabase Vault as `github_actions_token`. It lasts 365 days. To
+  renew it, edit that same Vault secret: its save date drives a warning at the
+  top of the daily digest from 21 days before expiry.
+- **Winter and summer time:** pg_cron runs in UTC, so the job fires at 22:30
+  and 23:30 UTC and the SQL lets through only the one that is 19:xx in Santiago.
+- **Fallback:** GitHub's schedule stays. `run.ts` posts each window's
+  carousels once, counting from 14:00 of the posting day — the old "last 12 h"
+  check would have let a run arriving at 09:09 the next morning post twice.
+- **Blind spot:** if GitHub rejects the token before its date (revoked), the
+  only sign is late carousels. The answer stays about 6 h in
+  `net._http_response`; 204 means accepted.
+- **Stop it:** `select cron.unschedule('publish-social-clock');`
+
+Only the carousel uses this clock for now. If it holds for two weeks, the
+newsletter and the daily discovery run are the next candidates.
+
 ## Cron watchdog (2026-08-28)
 
 Same day, a separate but related discovery: GitHub Actions' `schedule`

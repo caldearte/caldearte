@@ -69,6 +69,8 @@ export interface DailyDigestSummary {
   // itself (run.ts) — the run summaries carry no event id or rehosted
   // image, and both are what a card needs.
   newEvents: DailyDigestNewEvent[];
+  // Things Daniel has to act on (e.g. a key about to expire), shown first.
+  warnings?: string[];
 }
 
 export type DailyDigestNewEvent = DigestEvent & { eventType: string | null };
@@ -219,6 +221,7 @@ export function buildDailyDigestBody(summary: DailyDigestSummary): string {
   const lines = [
     `Resumen diario de discovery — ${summary.date}`,
     "",
+    ...(summary.warnings?.length ? [...summary.warnings.map((w) => `⚠️ ${w}`), ""] : []),
     `FUENTES QUE CORRIERON HOY (${summary.runs.length})`,
   ];
 
@@ -329,6 +332,7 @@ export function buildDailyDigestHtmlBody(summary: DailyDigestSummary): string {
   return `<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:720px;margin:0 auto;color:#1a1a1a;">
     <h1 style="font-size:18px;margin:0 0 4px;">Caldearte — resumen diario</h1>
     <p style="font-size:13px;color:#666;margin:0 0 20px;">${escapeHtml(summary.date)}</p>
+    ${(summary.warnings ?? []).map((w) => `<p style="margin:0 0 20px;color:#b3261e;font-weight:600;">⚠️ ${escapeHtml(w)}</p>`).join("")}
 
     <h2 style="${H2_STYLE}">Fuentes que corrieron hoy (${summary.runs.length})</h2>
     <table style="border-collapse:collapse;font-size:13px;width:100%;">

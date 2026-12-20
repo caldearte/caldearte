@@ -9,14 +9,18 @@ name: Publish Instagram Social Posts
 # 2026-10-16 the carousel goes out the evening BEFORE its days — Sunday
 # (Mon+Tue), Tuesday (Wed+Thu), and since 2026-10-23 Thursday (Fri-Sun, as
 # two carousels: Santiago, then regiones 40 min later) — and it skips what
-# already went out in the last 12h.
+# already went out for that window.
 #
-# Timing: GitHub's schedule ran this 4-9 hours late (2.2-9.7 h across all
+# Timing, since 2026-12-19: Supabase is the clock. Its pg_cron job
+# `publish-social-clock` (migration 20261220020000) dispatches this workflow
+# at 19:30 Santiago on those three days, with a GitHub token kept in Supabase
+# Vault. The schedule below stays only as the fallback — from 2026-11-24 to
+# 2026-12-17 it got 3 of 11 posts out on time, starting up to 22 h late.
+# How the fallback works: GitHub's schedule ran this 4-9 hours late (2.2-9.7 h across all
 # 10 scheduled workflows here, measured 2026-10-16), so the cron is set
 # for 11:30 Santiago and the first step sleeps until 19:30. Started
 # anywhere from ~14:40 to ~21:10 with that drift, the post goes out at
-# 19:30 nearly every time. Chosen over a pg_cron trigger, which needed a
-# GitHub token stored in Supabase (Daniel 2026-10-16).
+# 19:30 nearly every time, when the drift stays in that range.
 on:
   workflow_dispatch:
     inputs:
@@ -35,8 +39,9 @@ on:
 permissions:
   contents: read
 
-# A watchdog catch-up dispatched while the scheduled run is still waiting
-# queues behind it instead of racing it — then run.ts's 12h check skips it.
+# A dispatch (Supabase's clock, a watchdog catch-up) that arrives while the
+# scheduled run is still waiting queues behind it instead of racing it —
+# then run.ts sees the window's carousels are out and skips.
 concurrency:
   group: publish-social
   cancel-in-progress: false
