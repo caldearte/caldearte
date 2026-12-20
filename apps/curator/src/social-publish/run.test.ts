@@ -787,7 +787,7 @@ const inValpo = { region_id: "valpo" };
 test("run(): Thursday evening posts Friday to Sunday as two carousels — Santiago first, then regiones — each opening with its own cover, no closing slide", async () => {
   const supabase = fakeSupabase({
     events: [
-      eventRow("jueves", "2026-10-15T23:30:00.000Z", "inauguracion", inRm), // Thursday 20:30 — not in the window
+      eventRow("jueves", "2026-10-15T23:00:00.000Z", "inauguracion", inRm), // Thursday 20:00 — 30 min away, too late to announce
       eventRow("viernes-rm", "2026-10-16T22:00:00.000Z", "inauguracion", inRm),
       eventRow("sabado-valpo", "2026-10-17T15:00:00.000Z", "visita_guiada", inValpo),
       eventRow("domingo-rm", "2026-10-18T19:00:00.000Z", "inauguracion", inRm),
@@ -913,7 +913,67 @@ test("run(): an event at 21:00 Santiago (00:00Z next day) belongs to its Santiag
   });
   const published = await publishOnce(supabase, new Date("2026-10-15T22:30:00.000Z")); // Thursday 19:30
   assert.equal(published.length, 1);
-  assert.match(published[0].imageUrls[0], /zona=santiago/);
-  assert.equal(published[0].imageUrls.length, 2);
-  assert.match(published[0].imageUrls[1], /title=Evento\+domingo-21h/);
+  assert.match(published[0].imageUrls[0], /zona=santiago&desde=2026-10-15&hasta=2026-10-18/);
+  assert.equal(published[0].imageUrls.length, 3);
+  assert.match(published[0].imageUrls[1], /title=Evento\+jueves-21h/, "counted as that same Thursday evening, not as Friday");
+  assert.match(published[0].imageUrls[2], /title=Evento\+domingo-21h/);
+});
+
+test("run(): Tuesday 17:00 opens with that evening's unannounced openings from 18:00, and the caption names the day", async () => {
+  const events = [
+    eventRow("martes-1730", "2026-12-22T20:30:00.000Z"), // 17:30 — before 18:00
+    eventRow("martes-1800", "2026-12-22T21:00:00.000Z"),
+    eventRow("martes-1900", "2026-12-22T22:00:00.000Z"),
+    eventRow("sin-hora", "2026-12-22T22:00:00.000Z", "inauguracion", { opening_time_confirmed: false }),
+    eventRow("ya-anunciada", "2026-12-22T23:00:00.000Z"),
+    eventRow("miercoles", "2026-12-23T22:00:00.000Z"),
+  ];
+  const tables = { events, regions: [], social_post_log: [{ event_id: "ya-anunciada" }] };
+  const [post] = await publishOnce(fakeSupabase(tables), new Date("2026-12-22T20:01:00.000Z")); // 17:01
+  const titles = post.imageUrls.map((u) => new URL(u).searchParams.get("title")).filter(Boolean);
+  assert.deepEqual(titles, ["Evento martes-1800", "Evento martes-1900", "Evento miercoles"]);
+  assert.match(post.caption, /^Este martes, miércoles y jueves hay arte en Chile/);
+
+  // Late fallback at 18:30: 18:00 is gone and 19:00 is too close.
+  const [late] = await publishOnce(fakeSupabase(tables), new Date("2026-12-22T21:30:00.000Z"));
+  assert.match(late.caption, /^Este miércoles y jueves hay arte en Chile/);
+  assert.equal(late.imageUrls.length, 2, "Wednesday's event + closing slide, nothing from today");
+});
+
+test("run(): Thursday 17:00 adds that evening to the cover dates and caption, per zone — regiones counts from its own later publishing time", async () => {
+  const thursday = (hourUtc: string) => `2026-12-17T${hourUtc}:00.000Z`;
+  const published = await publishOnce(
+    fakeSupabase({
+      events: [
+        eventRow("rm-18", thursday("21:00"), "inauguracion", inRm),
+        eventRow("rm-sabado", "2026-12-19T22:00:00.000Z", "inauguracion", inRm),
+        eventRow("valpo-18", thursday("21:00"), "inauguracion", inValpo), // 20 min after regiones goes out
+        eventRow("valpo-sabado", "2026-12-19T22:00:00.000Z", "inauguracion", inValpo),
+      ],
+      regions: ZONE_REGIONS,
+      social_post_log: [],
+    }),
+    new Date(thursday("20:00")),
+  );
+  assert.equal(published.length, 2);
+  assert.match(published[0].imageUrls[0], /zona=santiago&desde=2026-12-17&hasta=2026-12-20$/);
+  assert.match(published[0].imageUrls[1], /title=Evento\+rm-18/);
+  assert.match(published[0].caption, /^Este jueves y fin de semana en Santiago:/);
+  assert.match(published[1].imageUrls[0], /zona=regiones&desde=2026-12-18&hasta=2026-12-20$/);
+  assert.equal(published[1].imageUrls.length, 2, "cover + Saturday only");
+  assert.match(published[1].caption, /^Este fin de semana en regiones:/);
+});
+
+test("run(): Sunday's carousel and a next-morning catch-up never take in the posting day itself", async () => {
+  const sunday = await publishOnce(
+    fakeSupabase({ events: [eventRow("domingo", "2026-12-20T22:00:00.000Z"), eventRow("lunes", "2026-12-21T22:00:00.000Z")], regions: [], social_post_log: [] }),
+    new Date("2026-12-20T20:00:00.000Z"),
+  );
+  assert.equal(sunday[0].imageUrls.length, 2);
+  assert.match(sunday[0].caption, /^Este lunes y martes/);
+  const catchUp = await publishOnce(
+    fakeSupabase({ events: [eventRow("miercoles", "2026-12-23T22:00:00.000Z")], regions: [], social_post_log: [] }),
+    new Date("2026-12-23T12:00:00.000Z"),
+  );
+  assert.match(catchUp[0].caption, /^Hoy y mañana/);
 });

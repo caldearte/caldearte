@@ -62,13 +62,13 @@ const CLOCK_TOKEN_LIFETIME_DAYS = 365;
 const CLOCK_TOKEN_WARN_DAYS = 21;
 
 export function clockTokenWarning(updatedAt: string | null, now: Date): string | null {
-  const consequence = "Sin ella, los carruseles vuelven a depender del horario de GitHub y salen con atraso.";
+  const consequence = "Sin ella, los carruseles y la búsqueda diaria vuelven a depender del horario de GitHub, con atraso.";
   if (!updatedAt) return `Falta la llave github_actions_token en Supabase Vault. ${consequence}`;
   const expires = new Date(new Date(updatedAt).getTime() + CLOCK_TOKEN_LIFETIME_DAYS * 86_400_000);
   const daysLeft = Math.floor((expires.getTime() - now.getTime()) / 86_400_000);
   if (daysLeft > CLOCK_TOKEN_WARN_DAYS) return null;
   const when = daysLeft < 0 ? "ya debería haber vencido" : `vence en unos ${daysLeft} día(s)`;
-  return `La llave de GitHub que da la hora a los carruseles ${when} (${santiagoDate(expires)}). Crea una nueva y reemplaza el valor de github_actions_token en Supabase Vault. ${consequence}`;
+  return `La llave de GitHub que da la hora a los carruseles y a la búsqueda diaria ${when} (${santiagoDate(expires)}). Crea una nueva y reemplaza el valor de github_actions_token en Supabase Vault. ${consequence}`;
 }
 
 // Never fails the digest, and a read error is not "missing".

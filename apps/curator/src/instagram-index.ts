@@ -1,4 +1,12 @@
+import { hasRecentInstagramRun } from "./instagram-discovery/recent-run.js";
 import { run } from "./instagram-discovery/run.js";
+import { getSupabaseClient } from "./lib/supabase-client.js";
+
+// Set only on GitHub's own schedule (instagram-bright-sources.yml).
+if (process.env.SKIP_IF_RECENT_RUN === "true" && (await hasRecentInstagramRun(getSupabaseClient(), new Date()))) {
+  console.log("[instagram-discovery] a search already ran in the last 23 h — nothing to do on GitHub's late schedule.");
+  process.exit(0);
+}
 
 const summary = await run();
 

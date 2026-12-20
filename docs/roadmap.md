@@ -776,6 +776,17 @@ building infra" discipline the rest of this project has followed.
     closing slide and hold 9 events each — everything fits 5 (Santiago)
     and 6 (regiones) of those 8 weeks. The 12 h guard counts posts off the
     plan in order, so a retry after Santiago went out posts only regiones.
+  - **17:00 and same-evening openings, 2026-12-19** (Daniel: post before
+    people leave work so they can still plan that night). The three
+    carousels move from 19:30 to 17:00. Tuesday's and Thursday's also open
+    with that day's own openings: never announced before, confirmed hour,
+    from 18:00 on and at least 45 min ahead (regiones counts from its own
+    post, 40 min later). Measured over two months: 62 of Tuesday's and
+    Thursday's 75 openings start from 18:00 on, and 20 had never been
+    announced, 18 of them Thursdays. The caption and the weekend cover name
+    the day only when the carousel really has one, and never say "hoy": the
+    feed can show a post a day late. There's no data on reach at 17:00, so
+    compare reach and shares with the 19:30 posts after four weeks.
   - **Discovery cadence moved Monday → Sunday, shipped 2026-08-23**
     (event-discovery bright-sources/headless/Instagram/Google-Alerts
     crons + the weekly newsletter, keeping their existing relative
