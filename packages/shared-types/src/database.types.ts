@@ -1557,6 +1557,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      github_clock_token_updated_at: { Args: never; Returns: string }
       prune_expired_events: {
         Args: { cutoff_date: string }
         Returns: undefined

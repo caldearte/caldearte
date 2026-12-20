@@ -53,6 +53,35 @@ function instagramRunsOn(now: Date): boolean {
 const INSTAGRAM_WAIT_TIMEOUT_MS = 90 * 60 * 1000;
 const INSTAGRAM_WAIT_POLL_MS = 5 * 60 * 1000;
 
+// The GitHub token Supabase's clock uses to start the carousel (migration
+// 20261220020000) is created for 365 days. Vault doesn't know that, but it
+// does know when the secret was last saved, and renewing means saving it
+// again. If it lapses the carousel still goes out, hours late, on GitHub's
+// own schedule — easy to miss, hence the warning.
+const CLOCK_TOKEN_LIFETIME_DAYS = 365;
+const CLOCK_TOKEN_WARN_DAYS = 21;
+
+export function clockTokenWarning(updatedAt: string | null, now: Date): string | null {
+  const consequence = "Sin ella, los carruseles vuelven a depender del horario de GitHub y salen con atraso.";
+  if (!updatedAt) return `Falta la llave github_actions_token en Supabase Vault. ${consequence}`;
+  const expires = new Date(new Date(updatedAt).getTime() + CLOCK_TOKEN_LIFETIME_DAYS * 86_400_000);
+  const daysLeft = Math.floor((expires.getTime() - now.getTime()) / 86_400_000);
+  if (daysLeft > CLOCK_TOKEN_WARN_DAYS) return null;
+  const when = daysLeft < 0 ? "ya debería haber vencido" : `vence en unos ${daysLeft} día(s)`;
+  return `La llave de GitHub que da la hora a los carruseles ${when} (${santiagoDate(expires)}). Crea una nueva y reemplaza el valor de github_actions_token en Supabase Vault. ${consequence}`;
+}
+
+// Never fails the digest, and a read error is not "missing".
+async function loadWarnings(client: ReturnType<typeof getSupabaseClient>, now: Date): Promise<string[]> {
+  const { data, error } = await client.rpc("github_clock_token_updated_at");
+  if (error) {
+    console.error(`[daily-digest] failed to check the clock token: ${error.message}`);
+    return [];
+  }
+  const warning = clockTokenWarning(data, now);
+  return warning ? [warning] : [];
+}
+
 export interface RunDeps {
   now?: Date;
   sendDailyDigestEmailFn?: typeof sendDailyDigestEmail;
@@ -208,6 +237,7 @@ export async function run(deps: RunDeps = {}): Promise<void> {
     date: dateStr,
     runs,
     newEvents: await loadNewEvents(client, startUtc, endUtc, now),
+    warnings: await loadWarnings(client, now),
     cost: {
       anthropicTodayUsd,
       safetyNetTodayUsd,

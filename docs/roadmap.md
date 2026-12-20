@@ -747,13 +747,15 @@ building infra" discipline the rest of this project has followed.
       `publish-social.yml`). The measured 2.2-9.7 h drift lands the start
       between ~14:40 and ~21:10, so the post goes out at 19:30 nearly every
       time. A pg_cron + Vault-token trigger was built and dropped for this
-      (no token to rotate, no migration).
+      (no token to rotate, no migration). **Reversed 2026-12-19:** with 8
+      of 11 posts late, Supabase's pg_cron now starts the run and GitHub's
+      schedule is the fallback — see architecture.md, "GitHub cron drift".
     - When more than 9 events fit the window, the closing slide becomes
       **"+N eventos más"** (`/api/social/cierre`), counting every
       inauguración/visita guiada of that window that the site shows and
       the carousel doesn't. IG is the short version, the site the full one.
-    - A run within 12 h of a published carousel is a no-op (a retry must
-      never post the leftovers as a second carousel); a catch-up run before
+    - A run whose window's carousels already went out is a no-op (a retry
+      must never post the leftovers as a second carousel); a catch-up run before
       14:00 posts the previous evening's window and drops events that
       already started.
     - Windows are Santiago days (they used to slice the UTC timestamp,

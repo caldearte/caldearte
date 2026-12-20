@@ -674,7 +674,7 @@ async function publishOnce(supabase: unknown, now: Date) {
   return published;
 }
 
-test("run(): a carousel already published in the last 12h makes a second run a no-op — a retry must never post the leftovers as a 2nd carousel", async () => {
+test("run(): a carousel already published this evening makes a second run a no-op — a retry must never post the leftovers as a 2nd carousel", async () => {
   const supabase = fakeSupabase({
     events: [eventRow("e1", "2026-10-16T22:30:00.000Z")],
     regions: [],
@@ -687,6 +687,51 @@ test("run(): a carousel already published in the last 12h makes a second run a n
 
 
 
+
+// fakeSupabase ignores filters; this one applies instagram_posts' gte, which
+// is what decides whether an earlier carousel counts.
+function supabaseWithPostsFrom(publishedAt: string[], events: unknown[]) {
+  const base = fakeSupabase({ events, regions: ZONE_REGIONS, social_post_log: [] });
+  return {
+    from(table: string) {
+      if (table !== "instagram_posts") return base.from(table);
+      let rows = publishedAt;
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        gte: (_column: string, since: string) => {
+          rows = rows.filter((p) => p >= since);
+          return builder;
+        },
+        insert: async () => ({ error: null }),
+        then: (resolve: (v: { data: unknown[]; error: null }) => void) =>
+          resolve({ data: rows.map((published_at) => ({ published_at })), error: null }),
+      };
+      return builder;
+    },
+  };
+}
+
+test("run(): GitHub's schedule arriving the next morning, over 12h after the carousels went out on time, posts nothing", async () => {
+  const events = [eventRow("rm", "2026-12-12T22:00:00.000Z", "inauguracion", inRm), eventRow("valpo", "2026-12-12T22:00:00.000Z", "inauguracion", inValpo)];
+  const late = new Date("2026-12-11T12:09:52.000Z"); // Friday 09:09, when the real late run published
+  const onTime = ["2026-12-10T22:30:10.000Z", "2026-12-10T23:10:30.000Z"]; // Thursday 19:30 and 20:10
+  assert.equal((await publishOnce(supabaseWithPostsFrom(onTime, events), late)).length, 0);
+  assert.equal((await publishOnce(supabaseWithPostsFrom(onTime.slice(0, 1), events), late)).length, 1, "regiones still missing → only that one");
+});
+
+test("run(): a late carousel from the previous window doesn't block this evening's, in summer or winter time", async () => {
+  const summer = await publishOnce(
+    supabaseWithPostsFrom(["2026-12-15T16:59:00.000Z"], [eventRow("a", "2026-12-16T22:00:00.000Z")]), // Tuesday 13:59
+    new Date("2026-12-15T22:30:00.000Z"), // Tuesday 19:30 (UTC-3)
+  );
+  assert.equal(summer.length, 1);
+  const winter = await publishOnce(
+    supabaseWithPostsFrom(["2026-07-14T17:59:00.000Z"], [eventRow("b", "2026-07-15T23:00:00.000Z")]), // Tuesday 13:59
+    new Date("2026-07-14T23:30:00.000Z"), // Tuesday 19:30 (UTC-4)
+  );
+  assert.equal(winter.length, 1);
+});
 
 test("run(): Tuesday evening posts Wednesday+Thursday and names both days in the caption", async () => {
   const supabase = fakeSupabase({

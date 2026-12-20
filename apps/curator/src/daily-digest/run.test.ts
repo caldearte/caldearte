@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { santiagoDayBoundsUtc, waitForInstagramRun } from "./run.js";
+import { clockTokenWarning, santiagoDayBoundsUtc, waitForInstagramRun } from "./run.js";
 
 test("santiagoDayBoundsUtc: returns the Santiago calendar date and a 1-day UTC window for it", () => {
   const { dateStr, startUtc, endUtc } = santiagoDayBoundsUtc(new Date("2026-08-26T15:00:00.000Z"));
@@ -62,4 +62,12 @@ test("waitForInstagramRun gives up after the timeout and reports it never showed
   assert.equal(found, false);
   assert.equal(clock, 20 * 60_000);
   assert.equal(calls, 5, "checks at 0, 5, 10, 15 and 20 minutes, then gives up");
+});
+
+test("clockTokenWarning: silent for most of the year, warns from 21 days before, after expiry, and when the key is missing", () => {
+  const saved = "2026-12-20T01:37:00.000Z"; // + 365 days = 2027-12-20
+  assert.equal(clockTokenWarning(saved, new Date("2027-11-20T12:00:00.000Z")), null);
+  assert.match(clockTokenWarning(saved, new Date("2027-12-01T12:00:00.000Z")) ?? "", /vence en unos 18 día\(s\) \(2027-12-19\)/);
+  assert.match(clockTokenWarning(saved, new Date("2027-12-25T12:00:00.000Z")) ?? "", /ya debería haber vencido/);
+  assert.match(clockTokenWarning(null, new Date("2026-12-21T12:00:00.000Z")) ?? "", /Falta la llave/);
 });

@@ -55,7 +55,7 @@ jobs:
           # real gap is 48h (Fri→Sun, Sun→Tue, Tue→Thu), + the same 6h
           # buffer the daily entries use. Was 96h for the old Mon/Wed/Fri
           # (72h Fri→Mon). A catch-up dispatch is safe: run.ts posts nothing
-          # if a carousel already went out in the last 12h, and one before
+          # if that window's carousels already went out, and one before
           # 14:00 posts the previous evening's window.
           - workflow: publish-social.yml
             max_gap_hours: 54

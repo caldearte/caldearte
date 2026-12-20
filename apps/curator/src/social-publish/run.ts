@@ -24,13 +24,17 @@ const CLOSING_SLIDE_URL = `${SITE_URL}/social/ig-post-cierre.png`;
 // Carousels cap at 10 slides on Instagram's side (Graph API, not the app's
 // 20), and one is always the closing slide.
 const MAX_EVENT_SLIDES = 9;
-// A second run within this many hours of a published carousel is a no-op.
-// Without it a retry (watchdog, manual dispatch, a duplicated pg_cron
-// firing) would happily post a SECOND carousel with the leftovers, since
-// social_post_log already excludes everything the first one showed. With
-// the weekend's two carousels, the posts already out count off the plan's
-// carousels in order — a retry after Santiago went out posts only regiones.
-const ALREADY_POSTED_WITHIN_HOURS = 12;
+// A posting evening starts at this Santiago hour and lasts until the same
+// hour the next day. Any run in that span covers the same window, so once
+// its carousels are out every later run is a no-op. Without that a retry
+// (watchdog, manual dispatch, GitHub's late schedule after Supabase's clock
+// already started one) would happily post a SECOND carousel with the
+// leftovers, since social_post_log already excludes everything the first
+// one showed. It used to be "in the last 12h", too short: GitHub's schedule
+// has published at 09:09 the next morning, 13h40 after 19:30 (2026-12-11).
+// With the weekend's two carousels, the posts already out count off the
+// plan's carousels in order — a retry after Santiago posts only regiones.
+const EVENING_START_HOUR = 14;
 // The weekend's regiones carousel goes out this long after Santiago's, so
 // the two don't land in the feed together and split each other's reach.
 // publish-social.yml's wait cap leaves room for it under GitHub's 6h limit.
@@ -65,7 +69,8 @@ type Zone = "santiago" | "regiones";
 // `zones` set: one carousel per zone, in that order, each opening with its
 // own cover slide instead of ending on the closing one. Unset: one
 // nationwide carousel, closing slide.
-type PostingPlan = { start: string; end: string; when: When; opener: string; zones?: Zone[] };
+// `postedSince`: carousels published from then on belong to this plan.
+type PostingPlan = { start: string; end: string; when: When; opener: string; postedSince: Date; zones?: Zone[] };
 
 const METROPOLITANA = "Región Metropolitana de Santiago";
 
@@ -74,6 +79,17 @@ type EventWithRegion = EventRow & { comunaName: string | null };
 
 function todayInSantiago(now: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(now);
+}
+
+// Santiago is UTC-3 or UTC-4 depending on the date: start from -3 and
+// correct by whatever hour that instant really reads there.
+function santiagoHourToUtc(dateStr: string, hour: number): Date {
+  const guess = new Date(`${dateStr}T${String(hour + 3).padStart(2, "0")}:00:00.000Z`);
+  return new Date(guess.getTime() + (hour - santiagoHour(guess)) * 3600_000);
+}
+
+function santiagoHour(at: Date): number {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Santiago", hour: "numeric", hourCycle: "h23" }).format(at));
 }
 
 function addDays(dateStr: string, days: number): string {
@@ -117,8 +133,8 @@ function mondayOfWeek(dateStr: string): string {
 // replaces the closing slide) holds everything 5 and 6 of those 8 weeks;
 // the cover says "+N más en caldearte.com" for the rest.
 //
-// The scheduled run waits inside the workflow until ~19:30 Santiago
-// (publish-social.yml), so "from 14:00" means the normal evening run. A
+// The run starts at 19:30 Santiago (Supabase's clock, or GitHub's schedule
+// waiting inside publish-social.yml), so "from 14:00" is the normal one. A
 // run before 14:00 is a late catch-up (watchdog retry of a failed evening
 // run, a manual dispatch): it posts YESTERDAY evening's window, from today
 // on — run() drops whatever already started. Any other day is a no-op, and
@@ -133,19 +149,17 @@ function dowOf(dateStr: string): number {
 
 function postingPlanFor(now: Date): PostingPlan | null {
   const today = todayInSantiago(now);
-  const hour = Number(
-    new Intl.DateTimeFormat("en-US", { timeZone: "America/Santiago", hour: "numeric", hourCycle: "h23" }).format(now),
-  );
-  const evening = hour >= 14;
+  const evening = santiagoHour(now) >= EVENING_START_HOUR;
   const postingDay = evening ? today : addDays(today, -1);
   const windowDays = WINDOW_DAYS_BY_POSTING_DOW[dowOf(postingDay)];
   if (!windowDays) return null;
   const start = addDays(postingDay, 1);
   const end = addDays(start, windowDays - 1);
+  const postedSince = santiagoHourToUtc(postingDay, EVENING_START_HOUR);
   const weekend = dowOf(start) === 5;
-  if (weekend) return { start, end, when: "finde", opener: "Este fin de semana", zones: ["santiago", "regiones"] };
+  if (weekend) return { start, end, postedSince, when: "finde", opener: "Este fin de semana", zones: ["santiago", "regiones"] };
   const opener = evening ? `Este ${WEEKDAY_NAMES[dowOf(start)]} y ${WEEKDAY_NAMES[dowOf(end)]}` : "Hoy y mañana";
-  return { start, end, when: "proximos", opener };
+  return { start, end, postedSince, when: "proximos", opener };
 }
 
 function toSocialEvent(e: EventWithRegion): SocialEvent {
@@ -303,7 +317,7 @@ export async function run(deps: RunDeps = {}): Promise<void> {
   // SUPABASE_SERVICE_ROLE_KEY to be set or it would throw before ever
   // reaching the "nothing scheduled" check.
   const window: PostingPlan | null = forceWindow
-    ? { ...forceWindow, when: "proximos", opener: "En los próximos días" }
+    ? { ...forceWindow, when: "proximos", opener: "En los próximos días", postedSince: new Date(now.getTime() - 24 * 3600_000) }
     : postingPlanFor(now);
   if (!window) {
     console.log(`[social-publish] ${today} — nothing scheduled today, exiting.`);
@@ -356,7 +370,7 @@ export async function run(deps: RunDeps = {}): Promise<void> {
         .from("instagram_posts")
         .select("published_at")
         .eq("post_type", "agenda")
-        .gte("published_at", new Date(now.getTime() - ALREADY_POSTED_WITHIN_HOURS * 3600_000).toISOString()),
+        .gte("published_at", window.postedSince.toISOString()),
     ]);
 
   let [eventsRes, regionsRes, logRes, recentPostsRes] = await loadEvents();
@@ -379,10 +393,10 @@ export async function run(deps: RunDeps = {}): Promise<void> {
   const alreadyOut = (recentPostsRes.data ?? []).length;
   if (alreadyOut >= carousels.length) {
     if (!dryRun) {
-      console.log(`[social-publish] ${today}: a carousel already went out in the last ${ALREADY_POSTED_WITHIN_HOURS}h, skipping.`);
+      console.log(`[social-publish] ${today}: this window's carousel(s) already went out, skipping.`);
       return;
     }
-    console.log(`[social-publish] DRY RUN — a carousel already went out in the last ${ALREADY_POSTED_WITHIN_HOURS}h; a real run would skip here.`);
+    console.log(`[social-publish] DRY RUN — this window's carousel(s) already went out; a real run would skip here.`);
   }
   const pending = dryRun ? carousels : carousels.slice(alreadyOut);
 
@@ -481,7 +495,7 @@ export async function run(deps: RunDeps = {}): Promise<void> {
     // publish writes now (see the migration widening this column's check
     // constraint) — the old 3-value distinction doesn't apply once there's
     // only one carousel shape; which events it contained is still visible
-    // per-event via social_post_log. The 12h guard above counts these rows,
+    // per-event via social_post_log. The guard above counts these rows,
     // so each zone's carousel writes its own.
     const weekStart = mondayOfWeek(window.start);
     const { error: postLogError } = await supabase
