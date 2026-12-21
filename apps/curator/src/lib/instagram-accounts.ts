@@ -3233,4 +3233,14 @@ export const INSTAGRAM_ACCOUNTS: InstagramAccountConfig[] = [
   // emergentecult.cl (una muestra aislada), teatrodellago (música; su web sí
   // sirve, ver known-sources.ts). Sin cuenta encontrada: Sala El Farol UV,
   // CC Santa Inés (La Serena), CC Atacama (Copiapó), cultura Victoria.
+  // Segunda pasada del mismo día, sobre los espacios que faltaban en
+  // noviembre y diciembre. Entraron por su web (known-sources.ts):
+  // casadelartediegorivera (Puerto Montt) y ovalle_cultura. Descartadas:
+  // galeriapuerto (Puerto Montt: 93 posts, casi todo talleres; sus muestras
+  // las anuncia cada artista), espacioceniza (talleres y murales),
+  // casonadelasartes (Talca, sin posts desde 2022), culturalareina (cartelera
+  // mixta), fragmentosdebosque (Valdivia, 0 posts). Sin cuenta encontrada:
+  // Galería Garbo Goliardo (Las Condes, abrió en noviembre de 2026), Galería
+  // Dasien (Ovalle), CASALAB (Talca), Egaña 60 (Puerto Montt), Casa Roja (La
+  // Serena). artesaniasdechile sigue pendiente de decisión editorial.
 ];
