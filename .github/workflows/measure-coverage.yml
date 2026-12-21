@@ -1,0 +1,44 @@
+name: Measure Coverage
+
+# Monthly: of the exhibitions the regional press said opened last month,
+# how many did we have? Emails the percentage by zone and the list of what
+# we missed (apps/curator/src/coverage-measure). Reads events, changes none.
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Mes a medir, YYYY-MM (vacío: el mes anterior)"
+        required: false
+        default: ""
+  schedule:
+    # The 8th, because press published up to 7 days after the month ends
+    # counts too. Not minute 0: the most congested time for GitHub's cron.
+    - cron: "47 12 8 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  measure-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Measure coverage
+        run: pnpm --filter @caldearte/curator run measure-coverage
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          COVERAGE_MONTH: ${{ inputs.month }}

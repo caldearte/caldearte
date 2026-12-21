@@ -2,7 +2,7 @@ import { getSupabaseClient } from "./supabase-client.js";
 import { estimateCostUsd, type ModelId, type Usage } from "./pricing.js";
 import type { Pipeline } from "./pipeline.js";
 
-export type Purpose = "event_discovery" | "newsletter_intro";
+export type Purpose = "event_discovery" | "newsletter_intro" | "coverage_measure";
 
 export interface RecordUsageInput {
   purpose: Purpose;

@@ -5549,3 +5549,30 @@ Cost: the 197 measurement calls, at the biggest pools (Santiago, up to 75 events
 The daily digest lists every candidate the check held back ("Descartados como duplicados por el modelo"), with the show it matched (linked), the model's reason and the source post, since this section is the only place a wrong call would show. The same day, the 4 duplicates the measurement found live were removed by hand.
 
 Do any sources repeat themselves enough to drop or special-case? Measured the same day, no. Hand removals over 90 days are spread thin and follow single events, not accounts: concepcioncultural 5 (all the Prado in Concepción), biav_valpo 4 (the bienal), fundacionmecenas 4. The accounts whose reposts the deterministic tiers skip most (culturaprovidencia 55 skipped vs 3 inserted in 60 days, espaciocultural.lamerced 20/2, factor__f 17/2) are each the only source for their own venue, so dropping one would lose its shows, and with Haiku 5.5 their skipped reposts cost cents a month.
+
+## Monthly coverage measurement (2026-12-20)
+
+`apps/curator/src/coverage-measure` answers "of the exhibitions the press
+says opened last month, how many did we have?". It is one of the gates for a
+second country (at least 80%), and its list of misses is where the next
+sources come from. It reads events and changes none.
+
+1. Reads ~21 regional outlets that are not our own sources
+   (`press-sources.ts`) through WordPress's public API.
+2. Haiku 5.5 lists the exhibitions and opening dates each article gives.
+   Undated ones are dropped, not guessed.
+3. Code, not the model, compares them with `events` and
+   `rejected_candidates`: found, taken down by us (not counted), rejected
+   (with its reason, to catch a wrong filter), doubtful (same venue and
+   dates, another title: a person decides) or never reached us.
+4. Emails the percentage by zone and the lists.
+
+`measure-coverage.yml` runs it on the 8th for the previous month; run it by
+hand with a `month` to repeat one. It costs about US$0.06 a month, logged in
+`api_usage_log` as `coverage_measure`.
+
+Read it as a trend: the sample is 20-30 shows, and the same month can move a
+few points between runs. Santiago is under-represented because most of its
+press has no public API or is already one of our sources. The hand-made
+baseline for Nov 1 - Dec 19, 2026 was 20 of 36 (56%); this measurement gives
+53% for November.
