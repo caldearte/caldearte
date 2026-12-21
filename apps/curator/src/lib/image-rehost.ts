@@ -24,6 +24,39 @@ const EXTENSION_BY_CONTENT_TYPE: Record<string, string> = {
   "image/webp": "webp",
 };
 
+// A JPEG of one flat color compresses to almost nothing: the two black
+// video cover frames found 2026-12-20 ("Jardín de Aristas" in October, "Una
+// poética de la ausencia", published in that day's carousel) took 0.0034
+// and 0.0036 bytes per pixel. The lightest real images in the bucket (861
+// measured) take 0.03 (a dark flyer) and up. Reels' cover frames are where
+// this comes from: Instagram's automatic cover is often the video's first,
+// black frame, and the Sidecar-only guard in instagram-item.ts doesn't see
+// plain Video posts.
+const MIN_JPEG_BYTES_PER_PIXEL = 0.01;
+
+// Width and height from a JPEG's start-of-frame marker, or null when the
+// bytes aren't a parseable JPEG (then the image is kept, as before).
+export function jpegDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) return null;
+    const marker = bytes[i + 1];
+    const length = (bytes[i + 2] << 8) | bytes[i + 3];
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: (bytes[i + 5] << 8) | bytes[i + 6], width: (bytes[i + 7] << 8) | bytes[i + 8] };
+    }
+    i += 2 + length;
+  }
+  return null;
+}
+
+export function isBlankJpeg(bytes: Uint8Array): boolean {
+  const size = jpegDimensions(bytes);
+  if (!size || size.width === 0 || size.height === 0) return false;
+  return bytes.length / (size.width * size.height) < MIN_JPEG_BYTES_PER_PIXEL;
+}
+
 export type ImageFetchLike = (
   url: string,
   init: { signal: AbortSignal; headers: Record<string, string> },
@@ -67,6 +100,10 @@ export async function rehostImage(
 
     const buffer = await res.arrayBuffer();
     if (buffer.byteLength === 0 || buffer.byteLength > MAX_IMAGE_BYTES) return null;
+    if (contentType === "image/jpeg" && isBlankJpeg(new Uint8Array(buffer))) {
+      console.log(`[image-rehost] skipping a blank (single-color) image: ${imageUrl}`);
+      return null;
+    }
 
     const path = `${crypto.randomUUID()}.${extension}`;
     const { error } = await client.storage.from(BUCKET).upload(path, buffer, { contentType, upsert: false });

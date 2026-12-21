@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rehostImage, type ImageFetchLike } from "./image-rehost.js";
+import { rehostImage, isBlankJpeg, jpegDimensions, type ImageFetchLike } from "./image-rehost.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@caldearte/shared-types";
 
@@ -78,4 +78,35 @@ test("rehostImage returns null when the fetch itself throws, never bubbling the 
   };
   const result = await rehostImage("https://x.com/a.jpg", client, throwing);
   assert.equal(result, null);
+});
+
+// A JPEG header with only a start-of-frame segment, padded to `totalBytes`.
+function fakeJpeg(width: number, height: number, totalBytes: number): Uint8Array {
+  const bytes = new Uint8Array(totalBytes);
+  bytes.set([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc2, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff]);
+  return bytes;
+}
+
+test("isBlankJpeg flags a single-color frame by its bytes per pixel, as measured on real ones", () => {
+  // The real black reel cover from 2026-12-20: 640x1136, 2,619 bytes.
+  assert.deepEqual(jpegDimensions(fakeJpeg(640, 1136, 2619)), { width: 640, height: 1136 });
+  assert.equal(isBlankJpeg(fakeJpeg(640, 1136, 2619)), true);
+  assert.equal(isBlankJpeg(fakeJpeg(1080, 1920, 7113)), true);
+  // The lightest real images in the bucket: a dark 640x640 flyer and a 234x234 thumbnail.
+  assert.equal(isBlankJpeg(fakeJpeg(640, 640, 13754)), false);
+  assert.equal(isBlankJpeg(fakeJpeg(234, 234, 11745)), false);
+  // Not a JPEG at all: kept, as before.
+  assert.equal(isBlankJpeg(new Uint8Array(1024)), false);
+});
+
+test("rehostImage skips a blank frame without uploading it", async () => {
+  const { client, uploadCalls } = stubClient();
+  const blank = fakeJpeg(640, 1136, 2619);
+  const fetchBlank: ImageFetchLike = async () => ({
+    ok: true,
+    headers: { get: (name: string) => (name === "content-type" ? "image/jpeg" : null) },
+    arrayBuffer: async () => blank.buffer as ArrayBuffer,
+  });
+  assert.equal(await rehostImage("https://scontent.cdninstagram.com/reel-cover.jpg", client, fetchBlank), null);
+  assert.equal(uploadCalls.length, 0);
 });
