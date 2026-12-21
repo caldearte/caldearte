@@ -3197,4 +3197,40 @@ export const INSTAGRAM_ACCOUNTS: InstagramAccountConfig[] = [
   // calamacultural — sigue removida (decisión del 2026-09-28): 1 de 12 posts
   // anunciaba una muestra en su Galería Pablo Neruda. Arica y Maule quedan
   // sin candidata nueva.
+  // Ronda 2026-12-20: lugares que salieron en la primera medición de
+  // cobertura (exposiciones que la prensa publicó y no teníamos).
+  {
+    username: "ccbosquenativo",
+    note:
+      "Evaluada 2026-12-20. Centro Cultural Bosque Nativo, Puerto Varas — " +
+      "13 mil seguidores, 2.121 posts, ~2 por semana, casi todos de " +
+      "exposiciones con fechas en el texto. Tres muestras vigentes que no " +
+      "teníamos (Bororo, Daniela Vera, Alexia Karamanos; 15-12 al 30-1). Sin " +
+      "fixedLocation: también anuncia muestras en otras sedes (Hotel Wyndham).",
+    addedAt: "2026-12-20",
+  },
+  {
+    username: "artmatanzas",
+    note:
+      "Evaluada 2026-12-20. Art Matanzas, Navidad (O'Higgins) — 424 " +
+      "seguidores, 29 posts (costo casi cero). Temporada de encuentros con " +
+      "exposición, fecha y hora (Leonardo Portus 12-11, Fab Ciraolo 10-12); " +
+      "no teníamos ninguno. Sin fixedLocation: cambia de sede.",
+    addedAt: "2026-12-20",
+  },
+  {
+    username: "museoregionaliquique",
+    note:
+      "Evaluada 2026-12-20. Museo Regional de Iquique — 9,4 mil seguidores, " +
+      "857 posts. Sus muestras nos llegaban solo por terceros y se perdió " +
+      "\"Configuraciones Objetuales\" (noviembre). Anuncia inauguraciones con " +
+      "fecha y hora; también muestras escolares, que la curaduría filtra. " +
+      "fixedLocation.",
+    addedAt: "2026-12-20",
+    fixedLocation: { location: "Iquique", placeName: "Museo Regional de Iquique" },
+  },
+  // Descartadas en la misma ronda: centralclasista (sindical), ioio.code y
+  // emergentecult.cl (una muestra aislada), teatrodellago (música; su web sí
+  // sirve, ver known-sources.ts). Sin cuenta encontrada: Sala El Farol UV,
+  // CC Santa Inés (La Serena), CC Atacama (Copiapó), cultura Victoria.
 ];
