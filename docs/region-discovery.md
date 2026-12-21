@@ -5565,7 +5565,9 @@ sources come from. It reads events and changes none.
    `rejected_candidates`: found, taken down by us (not counted), rejected
    (with its reason, to catch a wrong filter), doubtful (same venue and
    dates, another title: a person decides) or never reached us.
-4. Emails the percentage by zone and the lists.
+4. Saves the month in `coverage_measurements` (measuring it again replaces
+   it), which `/admin` (Misión) shows month by month, and emails the
+   percentage by zone and the lists.
 
 `measure-coverage.yml` runs it on the 8th for the previous month; run it by
 hand with a `month` to repeat one. It costs about US$0.06 a month, logged in

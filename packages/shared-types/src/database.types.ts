@@ -157,6 +157,42 @@ export type Database = {
         }
         Relationships: []
       }
+      coverage_measurements: {
+        Row: {
+          articles_read: number
+          cost_usd: number
+          found: number
+          maybe: number
+          measured_at: string
+          month: string
+          shows: Json
+          total: number
+          zones: Json
+        }
+        Insert: {
+          articles_read: number
+          cost_usd: number
+          found: number
+          maybe?: number
+          measured_at?: string
+          month: string
+          shows: Json
+          total: number
+          zones: Json
+        }
+        Update: {
+          articles_read?: number
+          cost_usd?: number
+          found?: number
+          maybe?: number
+          measured_at?: string
+          month?: string
+          shows?: Json
+          total?: number
+          zones?: Json
+        }
+        Relationships: []
+      }
       curation_escalations: {
         Row: {
           accept_token: string

@@ -25,6 +25,33 @@ export function buildSubject(r: CoverageReport): string {
   return `Cobertura ${r.month}: ${found} de ${counted(r).length} (${pct(found, counted(r).length)})`;
 }
 
+// The row stored in coverage_measurements, for the admin's month-by-month
+// history. Same counting rules as the email.
+export function buildRow(r: CoverageReport) {
+  const rows = counted(r);
+  return {
+    month: r.month,
+    found: rows.filter(isFound).length,
+    total: rows.length,
+    maybe: rows.filter((m) => m.outcome.status === "maybe").length,
+    zones: ZONES.flatMap((zone) => {
+      const inZone = rows.filter((m) => zoneOf(m.exhibition.comuna, r.adminRegionByComuna) === zone);
+      return inZone.length > 0 ? [{ zone, found: inZone.filter(isFound).length, total: inZone.length }] : [];
+    }),
+    shows: r.measured.map(({ exhibition: e, outcome }) => ({
+      title: e.title,
+      venue: e.venue,
+      comuna: e.comuna,
+      openingDate: e.openingDate,
+      link: e.link,
+      status: outcome.status,
+      note: outcome.status === "rejected" ? outcome.reason.slice(0, 200) : outcome.status === "maybe" ? outcome.event : null,
+    })),
+    articles_read: r.articlesRead,
+    cost_usd: r.costUsd,
+  };
+}
+
 function line(m: Measured): string {
   const e = m.exhibition;
   return `${e.title} — ${[e.venue, e.comuna].filter(Boolean).join(", ") || "lugar sin precisar"} (${e.openingDate})`;

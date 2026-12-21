@@ -1,6 +1,8 @@
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import CoverageHistory from "@/components/admin/CoverageHistory";
 import MisionDashboard from "@/components/admin/MisionDashboard";
 import { fetchAdminAnalytics, requireAdminSession } from "@/lib/adminAnalytics";
+import { coverageRows } from "@/lib/coverageHistory";
 import { computeMision, regionCoverage } from "@/lib/misionKpis";
 import { ADMIN_REGION_NAMES } from "@/lib/regionNames";
 
@@ -32,6 +34,7 @@ export default async function AdminPage() {
   return (
     <AdminPageShell title="Misión — admin">
       <MisionDashboard mision={computeMision(result, now)} regions={regionCoverage(result.events, ADMIN_REGION_NAMES, now)} />
+      <CoverageHistory rows={coverageRows(result.coverageMeasurements ?? [])} />
     </AdminPageShell>
   );
 }

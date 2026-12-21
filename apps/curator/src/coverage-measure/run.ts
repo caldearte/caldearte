@@ -13,7 +13,7 @@ import { extractExhibitions, MODEL, type MessagesClient } from "./extract.js";
 import { dedupeExhibitions, matchExhibition, type OurEvent, type OurRejection } from "./match.js";
 import { PRESS_HOSTS } from "./press-sources.js";
 import { fetchPressPosts } from "./press.js";
-import { buildHtml, buildSubject, buildText, type CoverageReport } from "./report.js";
+import { buildHtml, buildRow, buildSubject, buildText, type CoverageReport } from "./report.js";
 
 const DAY_MS = 86_400_000;
 const addDays = (iso: string, days: number) => new Date(Date.parse(iso) + days * DAY_MS).toISOString().slice(0, 10);
@@ -115,6 +115,12 @@ export async function run(now = new Date()): Promise<void> {
   // Nothing read means the measurement failed, not that coverage is unknown
   // for the month: fail so the run shows red instead of mailing "0 de 0".
   if (posts.length === 0 || extracted.failedPosts === posts.length) throw new Error("[coverage] no article could be read");
+
+  // Before the email, so a failed send doesn't lose the month.
+  const { error: saveError } = await supabase
+    .from("coverage_measurements")
+    .upsert({ ...buildRow(report), measured_at: now.toISOString() }, { onConflict: "month" });
+  if (saveError) throw new Error(`[coverage] failed to save the measurement: ${saveError.message}`);
 
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {

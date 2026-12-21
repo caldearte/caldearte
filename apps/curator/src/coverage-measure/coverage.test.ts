@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseExhibitions, extractExhibitions, type MessagesClient, type PressExhibition } from "./extract.js";
 import { dedupeExhibitions, matchExhibition, zoneOf, type OurEvent } from "./match.js";
 import { fetchPressPosts, type PressPost } from "./press.js";
-import { buildHtml, buildSubject, buildText, type CoverageReport } from "./report.js";
+import { buildHtml, buildRow, buildSubject, buildText, type CoverageReport } from "./report.js";
 import { monthWindow } from "./run.js";
 
 const POST: PressPost = { host: "x.cl", link: "https://x.cl/nota", date: "2026-11-20", title: "Nota", text: "..." };
@@ -115,6 +115,9 @@ test("the report states the result against the goal, by zone, and escapes press 
   };
   assert.equal(buildSubject(report), "Cobertura 2026-11: 1 de 2 (50%)");
   assert.match(buildText(report), /no cumplida[\s\S]*Santiago \(RM\): 1 de 1[\s\S]*Resto de Chile: 0 de 1[\s\S]*x\.cl \(HTTP 403\)/);
+  const row = buildRow({ ...report, measured: [...report.measured, { exhibition: EX, outcome: { status: "removed", event: "x" } }] });
+  assert.deepEqual([row.found, row.total, row.shows.length], [1, 2, 3]);
+  assert.deepEqual(row.zones, [{ zone: "Santiago (RM)", found: 1, total: 1 }, { zone: "Resto de Chile", found: 0, total: 1 }]);
   const html = buildHtml(report);
   assert.ok(!html.includes("<b>Mar</b>") && !html.includes("javascript:"));
   assert.equal(zoneOf(null, new Map()), "Sin comuna");
