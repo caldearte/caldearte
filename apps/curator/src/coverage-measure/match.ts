@@ -1,4 +1,4 @@
-import { coreTitleKey, hasSignificantWords, isLikelySameTitle, isTitleSubsetOfOther, normalizeLocation, placeNamesLikelySame } from "@caldearte/event-matching";
+import { coreTitleKey, isLikelySameTitle, isTitleSubsetOfOther, normalizeLocation, shareName } from "@caldearte/event-matching";
 import type { PressExhibition } from "./extract.js";
 
 export interface OurEvent {
@@ -30,29 +30,28 @@ export type Outcome =
 export interface Measured {
   exhibition: PressExhibition;
   outcome: Outcome;
+  // The venue has never given us an event and isn't a registered source:
+  // a lead for a new one.
+  newVenue: boolean;
+}
+
+export interface KnownVenue {
+  name: string;
+  comuna: string | null;
+}
+
+export function isNewVenue(ex: PressExhibition, venues: KnownVenue[], registeredAccounts: ReadonlySet<string>): boolean {
+  if (!ex.venue) return false;
+  if (ex.instagram && registeredAccounts.has(ex.instagram.toLowerCase())) return false;
+  // "GGG, Galería Garbo Goliardo" or "Galería La Sala" against galerialasala.
+  const compact = (s: string) => plain(s).replace(/[^a-z0-9]/g, "");
+  const names = ex.venue.split(/[,()]/).map(compact).filter((n) => n.length >= 8);
+  if ([...registeredAccounts].some((account) => names.some((n) => compact(account).includes(n)))) return false;
+  return !venues.some((v) => !comunasConflict(ex.comuna, v.comuna) && shareName(ex.venue, v.name, ex.comuna ?? v.comuna));
 }
 
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-// placeNamesLikelySame treats a missing name as "no signal, allow"; here a
-// venue only counts when both sides name one.
-// Words that name a kind of place, not a place.
-const PLACE_WORDS = new Set(
-  "arte artes biblioteca calle casa central centro chile cultura cultural culturales edificio espacio fundacion galeria historia historico municipal museo nacional parque plaza publica regional sala taller teatro universidad".split(" "),
-);
-
-// Whether two venue names (or titles) share a distinctive word.
-// Words of the comuna's own name are dropped first: "Museo de Historia
-// Natural de Valparaíso" and "Parque Cultural de Valparaíso" share only the
-// city. When nothing distinctive is left ("Museo Regional de Iquique"), only
-// the identical name matches.
-function shareName(a: string | null, b: string | null, comuna: string | null): boolean {
-  if (!a || !b) return false;
-  const comunaWords = new Set(plain(comuna ?? "").split(/\W+/).filter(Boolean));
-  const strip = (s: string) => plain(s).split(/\W+/).filter((w) => w && !comunaWords.has(w) && !PLACE_WORDS.has(w)).join(" ");
-  const [x, y] = [strip(a), strip(b)];
-  return plain(a).trim() === plain(b).trim() || (hasSignificantWords(x, null) && hasSignificantWords(y, null) && placeNamesLikelySame(x, y));
-}
 const sameComuna = (a: string | null, b: string | null) => Boolean(a && b) && normalizeLocation(a) === normalizeLocation(b);
 
 // Both sides name a comuna and they differ. "Regional", "Municipal" and the
@@ -116,12 +115,17 @@ export function matchExhibition(ex: PressExhibition, events: OurEvent[], rejecti
   return rejected ? { status: "rejected", reason: rejected.reason, sourceAccount: rejected.sourceAccount } : { status: "missing" };
 }
 
+// Police and military venues are out by docs/curation-policy.md, so not
+// having their shows is a decision, not a gap in coverage.
+const EXCLUDED_VENUE = /carabineros|militar|ej[eé]rcito|polic[ií]a|\bpdi\b|fuerza a[eé]rea|\barmada\b|\bnaval\b|regimiento/i;
+
 // Several outlets cover the same opening, and one opening can hold several
 // shows; only repeats of one show are merged (same title, a shorter form of
 // it at the same venue, or the same artist there).
 export function dedupeExhibitions(list: PressExhibition[]): PressExhibition[] {
   const kept: PressExhibition[] = [];
   for (const ex of list) {
+    if (ex.venue && EXCLUDED_VENUE.test(ex.venue)) continue;
     const twin = kept.find(
       (k) =>
         daysApart(k.openingDate, ex.openingDate) <= 21 &&
@@ -132,6 +136,7 @@ export function dedupeExhibitions(list: PressExhibition[]): PressExhibition[] {
     else {
       twin.venue ??= ex.venue;
       twin.comuna ??= ex.comuna;
+      twin.instagram ??= ex.instagram;
     }
   }
   return kept;

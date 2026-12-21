@@ -5,13 +5,14 @@
 // events: it adds and changes none.
 import { Resend } from "resend";
 import { normalizeLocation } from "@caldearte/event-matching";
+import { INSTAGRAM_ACCOUNTS } from "../lib/instagram-accounts.js";
 import { getSupabaseClient } from "../lib/supabase-client.js";
 import { RUN_SUMMARY_RECIPIENT } from "../lib/notify.js";
 import { estimateCostUsd } from "../lib/pricing.js";
 import { getConfigNumber, getCurrentMonthSpend, recordUsage } from "../lib/usage-tracking.js";
 import { extractExhibitions, MODEL, type MessagesClient } from "./extract.js";
-import { dedupeExhibitions, matchExhibition, type OurEvent, type OurRejection } from "./match.js";
-import { PRESS_HOSTS } from "./press-sources.js";
+import { dedupeExhibitions, isNewVenue, matchExhibition, type OurEvent, type OurRejection } from "./match.js";
+import { PRESS_SOURCES } from "./press-sources.js";
 import { fetchPressPosts } from "./press.js";
 import { buildHtml, buildRow, buildSubject, buildText, type CoverageReport } from "./report.js";
 
@@ -55,7 +56,7 @@ export async function run(now = new Date()): Promise<void> {
 
   // Openings get announced before the month starts and reviewed after it ends.
   const results = await Promise.all(
-    PRESS_HOSTS.map(async (host) => ({ host, ...(await fetchPressPosts(host, addDays(window.start, -10), addDays(window.end, 7))) })),
+    PRESS_SOURCES.map(async (source) => ({ host: source.host, ...(await fetchPressPosts(source, addDays(window.start, -10), addDays(window.end, 7))) })),
   );
   const posts = results.flatMap((r) => r.posts);
   const hostErrors = results.flatMap((r) => (r.error ? [{ host: r.host, error: r.error }] : []));
@@ -78,7 +79,7 @@ export async function run(now = new Date()): Promise<void> {
   const exhibitions = dedupeExhibitions(extracted.exhibitions.filter((e) => e.openingDate >= window.start && e.openingDate < window.end));
 
   const since = addDays(window.start, -120);
-  const [events, rejected, regions] = await Promise.all([
+  const [events, rejected, regions, venues] = await Promise.all([
     loadAll((a, b) =>
       supabase
         .from("events")
@@ -90,6 +91,7 @@ export async function run(now = new Date()): Promise<void> {
     ),
     loadAll((a, b) => supabase.from("rejected_candidates").select("title, reason, source_account, location").gte("created_at", since).order("id").range(a, b)),
     loadAll((a, b) => supabase.from("regions").select("name, admin_region_name").order("id").range(a, b)),
+    loadAll((a, b) => supabase.from("venues").select("name, comuna").order("id").range(a, b)),
   ]);
   const ours: OurEvent[] = events.map((e) => ({
     title: e.title,
@@ -101,9 +103,11 @@ export async function run(now = new Date()): Promise<void> {
   }));
   const rejections: OurRejection[] = rejected.map((r) => ({ title: r.title ?? "", comuna: r.location, reason: r.reason ?? "", sourceAccount: r.source_account }));
 
+  const accounts = new Set(INSTAGRAM_ACCOUNTS.map((a) => a.username.toLowerCase()));
+
   const report: CoverageReport = {
     month: window.month,
-    measured: exhibitions.map((exhibition) => ({ exhibition, outcome: matchExhibition(exhibition, ours, rejections) })),
+    measured: exhibitions.map((exhibition) => ({ exhibition, outcome: matchExhibition(exhibition, ours, rejections), newVenue: isNewVenue(exhibition, venues, accounts) })),
     adminRegionByComuna: new Map(regions.map((r) => [normalizeLocation(r.name), r.admin_region_name ?? ""])),
     articlesRead: posts.length,
     failedPosts: extracted.failedPosts,

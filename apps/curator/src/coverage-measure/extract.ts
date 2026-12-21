@@ -3,14 +3,20 @@
 import type { PressPost } from "./press.js";
 
 export const MODEL = "claude-haiku-5-5" as const;
-const BATCH_SIZE = 8;
-const CONCURRENCY = 4;
+// Measured 2026-12-20 on 156 articles: batches of 1, 3 and 8 found the same
+// (35, 35, 36 shows), and two identical runs differed as much as two batch
+// sizes did. What gets missed is random, so every article is read twice and
+// the results are joined, instead of paying for smaller batches.
+const BATCH_SIZE = 3;
+const READINGS = 2;
+const CONCURRENCY = 16;
 
 export interface PressExhibition {
   title: string;
   venue: string | null;
   comuna: string | null;
   artists: string[];
+  instagram: string | null; // the venue's account, when the article gives it
   openingDate: string; // YYYY-MM-DD
   link: string;
 }
@@ -47,6 +53,7 @@ Para cada exposición entrega:
 - venue: el lugar, o null
 - comuna: la comuna de Chile donde está, o null
 - artists: los nombres de los artistas (hasta 5)
+- instagram: la cuenta de Instagram del lugar (no la del artista), sin @, solo si la noticia la menciona; si no, null
 - openingDate: la fecha de inauguración o de apertura al público, YYYY-MM-DD. Resuelve "este viernes" o "ayer" con la fecha de publicación de la noticia. Si el texto no permite saberla, null. No la inventes.
 
 Responde solo con un arreglo JSON, sin texto alrededor. Si no hay ninguna, responde [].`;
@@ -72,7 +79,7 @@ export function parseExhibitions(text: string, posts: PressPost[]): PressExhibit
     const openingDate = str(r?.openingDate);
     if (!post || !title || !openingDate || !ISO_DATE.test(openingDate)) return [];
     const artists = Array.isArray(r.artists) ? r.artists.map(str).filter((a: string | null): a is string => a !== null) : [];
-    return [{ title, venue: str(r.venue), comuna: str(r.comuna), artists, openingDate, link: post.link }];
+    return [{ title, venue: str(r.venue), comuna: str(r.comuna), artists, instagram: str(r.instagram)?.replace(/^@/, "") ?? null, openingDate, link: post.link }];
   });
 }
 
@@ -81,26 +88,36 @@ export async function extractExhibitions(
   posts: PressPost[],
   onUsage: (usage: Usage) => Promise<void>,
 ): Promise<{ exhibitions: PressExhibition[]; failedPosts: number }> {
-  const exhibitions: PressExhibition[] = [];
-  let failedPosts = 0;
-  const starts = Array.from({ length: Math.ceil(posts.length / BATCH_SIZE) }, (_, n) => n * BATCH_SIZE);
-  const readBatch = async (i: number) => {
-    const batch = posts.slice(i, i + BATCH_SIZE);
-    try {
-      const response = await client.messages.create({
-        model: MODEL,
-        max_tokens: 8000, // thinking counts toward it on Haiku 5.5
-        output_config: { effort: "low" },
-        system: SYSTEM_PROMPT,
-        messages: [{ role: "user", content: buildUserContent(batch) }],
-      });
-      await onUsage(response.usage);
-      exhibitions.push(...parseExhibitions(response.content.find((b) => b.type === "text")?.text ?? "", batch));
-    } catch (err) {
-      failedPosts += batch.length;
-      console.error(`[coverage] batch ${i / BATCH_SIZE + 1} failed: ${(err as Error).message}`);
+  const batches: PressPost[][] = [];
+  for (let i = 0; i < posts.length; i += BATCH_SIZE) batches.push(posts.slice(i, i + BATCH_SIZE));
+  // null = that reading failed. Kept by position, so the joined list (and
+  // which twin the dedupe keeps) doesn't depend on which call ends first.
+  const jobs = Array.from({ length: READINGS }, () => batches).flat();
+  const results: Array<PressExhibition[] | null> = jobs.map(() => null);
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const n = next++;
+      try {
+        const response = await client.messages.create({
+          model: MODEL,
+          max_tokens: 8000, // thinking counts toward it on Haiku 5.5
+          output_config: { effort: "low" },
+          system: SYSTEM_PROMPT,
+          messages: [{ role: "user", content: buildUserContent(jobs[n]) }],
+        });
+        await onUsage(response.usage);
+        results[n] = parseExhibitions(response.content.find((b) => b.type === "text")?.text ?? "", jobs[n]);
+      } catch (err) {
+        console.error(`[coverage] batch ${n + 1}/${jobs.length} failed: ${(err as Error).message}`);
+      }
     }
   };
-  for (let n = 0; n < starts.length; n += CONCURRENCY) await Promise.all(starts.slice(n, n + CONCURRENCY).map(readBatch));
-  return { exhibitions, failedPosts };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+
+  const failedPosts = batches.reduce((sum, batch, b) => {
+    const read = Array.from({ length: READINGS }, (_, r) => results[r * batches.length + b]).some((r) => r !== null);
+    return read ? sum : sum + batch.length;
+  }, 0);
+  return { exhibitions: results.flatMap((r) => r ?? []), failedPosts };
 }

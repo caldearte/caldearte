@@ -1,3 +1,4 @@
+import { shareName } from "@caldearte/event-matching";
 import { escapeHtml } from "../lib/notify.js";
 import { zoneOf, type Measured, type Zone } from "./match.js";
 
@@ -38,13 +39,15 @@ export function buildRow(r: CoverageReport) {
       const inZone = rows.filter((m) => zoneOf(m.exhibition.comuna, r.adminRegionByComuna) === zone);
       return inZone.length > 0 ? [{ zone, found: inZone.filter(isFound).length, total: inZone.length }] : [];
     }),
-    shows: r.measured.map(({ exhibition: e, outcome }) => ({
+    shows: r.measured.map(({ exhibition: e, outcome, newVenue }) => ({
       title: e.title,
       venue: e.venue,
       comuna: e.comuna,
       openingDate: e.openingDate,
       link: e.link,
       status: outcome.status,
+      instagram: e.instagram,
+      newVenue,
       note: outcome.status === "rejected" ? outcome.reason.slice(0, 200) : outcome.status === "maybe" ? outcome.event : null,
     })),
     articles_read: r.articlesRead,
@@ -57,6 +60,29 @@ function line(m: Measured): string {
   return `${e.title} — ${[e.venue, e.comuna].filter(Boolean).join(", ") || "lugar sin precisar"} (${e.openingDate})`;
 }
 
+export interface VenueLead {
+  venue: string;
+  comuna: string | null;
+  instagram: string | null;
+  shows: string[];
+  link: string;
+}
+
+// Venues behind the misses that we don't follow at all: where the next
+// sources come from. Most misses first.
+export function venueLeads(r: CoverageReport): VenueLead[] {
+  const leads: VenueLead[] = [];
+  for (const { exhibition: e, outcome, newVenue } of r.measured) {
+    if (outcome.status !== "missing" || !newVenue || !e.venue) continue;
+    const known = leads.find((l) => shareName(l.venue, e.venue, e.comuna ?? l.comuna) && (l.comuna ?? e.comuna) === (e.comuna ?? l.comuna));
+    if (known) {
+      known.shows.push(e.title);
+      known.instagram ??= e.instagram;
+    } else leads.push({ venue: e.venue, comuna: e.comuna, instagram: e.instagram, shows: [e.title], link: e.link });
+  }
+  return leads.sort((a, b) => b.shows.length - a.shows.length);
+}
+
 interface Section {
   heading: string;
   items: Array<{ text: string; note?: string; link?: string }>;
@@ -66,7 +92,15 @@ function sections(r: CoverageReport): Section[] {
   const by = (status: string) => r.measured.filter((m) => m.outcome.status === status);
   const all: Section[] = [
     {
-      heading: "No nos llegaron (lugares por seguir)",
+      heading: "Espacios que no seguimos (posibles fuentes nuevas)",
+      items: venueLeads(r).map((l) => ({
+        text: [l.venue, l.comuna].filter(Boolean).join(", ") + (l.instagram ? ` (@${l.instagram})` : ""),
+        note: l.shows.join("; "),
+        link: l.link,
+      })),
+    },
+    {
+      heading: "No nos llegaron",
       items: by("missing").map((m) => ({ text: line(m), link: m.exhibition.link })),
     },
     {

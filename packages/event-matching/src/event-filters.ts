@@ -300,3 +300,24 @@ export function isWithinAnchorWindow(a: string, b: string, windowDays = 30): boo
   const diffDays = Math.abs(Date.parse(a) - Date.parse(b)) / msPerDay;
   return diffDays <= windowDays;
 }
+
+// Words that name a kind of place, not a place.
+const PLACE_KIND_WORDS = new Set(
+  "arte artes biblioteca calle casa central centro chile cultura cultural culturales edificio espacio fundacion galeria historia historico municipal museo nacional parque plaza publica regional sala taller teatro universidad".split(" "),
+);
+
+// Whether two venue names (or titles) share a distinctive word. Unlike
+// placeNamesLikelySame, a missing name is never a match, and words of the
+// comuna's own name are dropped first: "Museo de Historia Natural de
+// Valparaíso" and "Parque Cultural de Valparaíso" share only the city. When
+// nothing distinctive is left ("Museo Regional de Iquique"), only the
+// identical name matches. Used by the coverage measurement (2026-12-20),
+// which compares press text with our venues; the dedup tiers don't use it.
+export function shareName(a: string | null, b: string | null, comuna: string | null): boolean {
+  if (!a || !b) return false;
+  const plain = (s: string) => stripAccents(s.toLowerCase()).trim();
+  const comunaWords = new Set(plain(comuna ?? "").split(/\W+/).filter(Boolean));
+  const strip = (s: string) => plain(s).split(/\W+/).filter((w) => w && !comunaWords.has(w) && !PLACE_KIND_WORDS.has(w)).join(" ");
+  const [x, y] = [strip(a), strip(b)];
+  return plain(a) === plain(b) || (hasSignificantWords(x, null) && hasSignificantWords(y, null) && placeNamesLikelySame(x, y));
+}

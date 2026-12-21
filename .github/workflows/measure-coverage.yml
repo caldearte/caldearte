@@ -1,6 +1,6 @@
 name: Measure Coverage
 
-# Monthly: of the exhibitions the regional press said opened last month,
+# Monthly: of the exhibitions the press said opened last month,
 # how many did we have? Emails the percentage by zone and the list of what
 # we missed (apps/curator/src/coverage-measure). Reads events, changes none.
 on:

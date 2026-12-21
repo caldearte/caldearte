@@ -5557,24 +5557,33 @@ says opened last month, how many did we have?". It is one of the gates for a
 second country (at least 80%), and its list of misses is where the next
 sources come from. It reads events and changes none.
 
-1. Reads ~21 regional outlets that are not our own sources
-   (`press-sources.ts`) through WordPress's public API.
-2. Haiku 5.5 lists the exhibitions and opening dates each article gives.
-   Undated ones are dropped, not guessed.
+1. Reads 88 newspapers, radios, magazines and university news sites from
+   all regions and Santiago that are not our own sources
+   (`press-sources.ts`), through WordPress's public API or, for three of
+   them, their RSS search.
+2. Haiku 5.5 lists the exhibitions and opening dates each article gives, in
+   batches of 3 and reading every article twice. Measured on 156 articles:
+   batches of 1, 3 and 8 found the same number, and two identical runs
+   differed as much as two sizes did, so a second reading helps and a
+   smaller batch doesn't. Undated shows are dropped, not guessed.
 3. Code, not the model, compares them with `events` and
    `rejected_candidates`: found, taken down by us (not counted), rejected
    (with its reason, to catch a wrong filter), doubtful (same venue and
-   dates, another title: a person decides) or never reached us.
-4. Saves the month in `coverage_measurements` (measuring it again replaces
+   dates, another title: a person decides) or never reached us. Police and
+   military venues are left out, as the curation policy does.
+4. Lists the venues behind the misses that we don't follow, with their
+   Instagram account when the article gives it: the to-do list for new
+   sources. Nothing is added by itself.
+5. Saves the month in `coverage_measurements` (measuring it again replaces
    it), which `/admin` (Misión) shows month by month, and emails the
    percentage by zone and the lists.
 
 `measure-coverage.yml` runs it on the 8th for the previous month; run it by
-hand with a `month` to repeat one. It costs about US$0.06 a month, logged in
+hand with a `month` to repeat one. It costs about US$0.30 a month, logged in
 `api_usage_log` as `coverage_measure`.
 
-Read it as a trend: the sample is 20-30 shows, and the same month can move a
-few points between runs. Santiago is under-represented because most of its
-press has no public API or is already one of our sources. The hand-made
-baseline for Nov 1 - Dec 19, 2026 was 20 of 36 (56%); this measurement gives
-53% for November.
+Read it as a trend, and only against its own earlier months. The hand-made
+baseline for Nov 1 - Dec 19, 2026 was 20 of 36 (56%), from ~20 outlets. The
+wider list finds far more small venues, so it gives a lower and more honest
+number for the same period. Coverage isn't comparable between months if the
+outlet list changes: re-measure an older month after changing it.
