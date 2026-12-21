@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
   }
 
   // ---- events (all-time, approved, not soft-removed) -----------------
-  const [eventsRes, signalsRes, rejectedRes, usageRes, fetchStateRes, costSnapshotsRes, runSummariesRes, instagramPostsRes, instagramSnapshotsRes, shadowComparisonsRes, subscribersRes, submittedRes, webEventsRes, venuesRes, budgetRes] = await Promise.all([
+  const [eventsRes, signalsRes, rejectedRes, usageRes, fetchStateRes, costSnapshotsRes, runSummariesRes, instagramPostsRes, instagramSnapshotsRes, shadowComparisonsRes, subscribersRes, submittedRes, webEventsRes, venuesRes, budgetRes, coverageRes] = await Promise.all([
     // venue_id + the venue's kind (2026-10-25) feed the Misión page's
     // "tipo de espacio" share — same base as the venue_kind_share view.
     fetchAll(() =>
@@ -161,6 +161,13 @@ Deno.serve(async (req) => {
     // The monthly Anthropic ceiling the curator enforces (usage-tracking.ts
     // isOverBudget), for /admin/maquina's spend line.
     client.from("system_config").select("value").eq("key", "monthly_budget_usd").maybeSingle(),
+    // Monthly coverage measurement (2026-12-20), one row per month. Two
+    // years is plenty for the Misión page's trend.
+    client
+      .from("coverage_measurements")
+      .select("month, found, total, maybe, zones, shows, measured_at")
+      .order("month", { ascending: false })
+      .limit(24),
   ]);
   for (const [label, res] of [
     ["events", eventsRes],
@@ -178,6 +185,7 @@ Deno.serve(async (req) => {
     ["web_events", webEventsRes],
     ["venues", venuesRes],
     ["system_config", budgetRes],
+    ["coverage_measurements", coverageRes],
   ] as const) {
     if (res.error) {
       console.error(`admin-analytics: ${label} query failed`, res.error);
@@ -524,6 +532,16 @@ Deno.serve(async (req) => {
     lastOpening: liveByVenue.get(row.id)?.lastOpening ?? null,
   }));
 
+  const coverageMeasurements = (coverageRes.data ?? []).map((row) => ({
+    month: row.month,
+    found: row.found,
+    total: row.total,
+    maybe: row.maybe,
+    zones: row.zones,
+    shows: row.shows,
+    measuredAt: row.measured_at,
+  }));
+
   return jsonResponse({
     generatedAt: new Date().toISOString(),
     events,
@@ -541,6 +559,7 @@ Deno.serve(async (req) => {
     submittedEvents,
     webEvents,
     venues,
+    coverageMeasurements,
     monthlyBudgetUsd: budgetRes.data ? Number(budgetRes.data.value) : null,
   });
 });

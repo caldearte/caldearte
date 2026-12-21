@@ -14,6 +14,7 @@
     "record-apify-usage": "node --import tsx src/apify-usage-snapshot-index.ts",
     "record-instagram-insights": "node --import tsx src/instagram-insights-index.ts",
     "send-daily-digest": "node --import tsx src/daily-digest-index.ts",
+    "measure-coverage": "node --import tsx src/coverage-measure-index.ts",
     "security-audit": "node --import tsx src/security-audit-index.ts",
     "poc-tavily": "node --env-file=../../.env --import tsx scripts/poc-tavily-discover.ts",
     "query-variant-test": "node --env-file=../../.env --import tsx scripts/query-variant-test.ts",
