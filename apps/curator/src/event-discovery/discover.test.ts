@@ -11,6 +11,7 @@ import {
   describeUnparseableResponse,
   enforceDateCompleteness,
   fillRunStartFromPublishedDate,
+  shareOpeningAcrossSiblings,
   enforceGroundedQuotes,
   enforceLocationMatchesQuote,
   looksLikeConvocatoria,
@@ -1864,4 +1865,63 @@ test("describeUnparseableResponse summarises stop_reason, block types and output
   const line = describeUnparseableResponse({ content: [{ type: "thinking" }], stop_reason: "max_tokens", usage: { output_tokens: 16000 } });
   assert.equal(line, "stop_reason=max_tokens blocks=[thinking] output_tokens=16000");
   assert.equal(describeUnparseableResponse({ content: [], usage: { output_tokens: 0 } }), "stop_reason=? blocks=[none] output_tokens=0");
+});
+
+// --- shareOpeningAcrossSiblings: real gap found 2026-12-20 (culturapuertomontt.cl) ---
+
+const cycleOpening = {
+  ...baseCandidate,
+  title: "Colores submarinos del Seno de Reloncaví",
+  eventType: "inauguracion" as const,
+  location: "Puerto Montt",
+  placeName: "Casa del Arte Diego Rivera",
+  openingDatetime: "2026-12-11T22:00:00.000Z",
+  openingTimeConfirmed: true,
+  runStartDate: "2026-12-11",
+  runEndDate: null,
+};
+const cycleSibling = {
+  ...cycleOpening,
+  title: "Sentarse en la Mesa",
+  eventType: "exposicion" as const,
+  openingDatetime: null,
+  openingTimeConfirmed: false,
+};
+
+test("shareOpeningAcrossSiblings gives the post's one opening to the shows opening that day at the same venue", () => {
+  const result = shareOpeningAcrossSiblings([cycleOpening, cycleSibling], [itemWithPublishedDate, itemWithPublishedDate]);
+  assert.equal(result[1].openingDatetime, "2026-12-11T22:00:00.000Z");
+  assert.equal(result[1].openingTimeConfirmed, true);
+  assert.equal(result[1].eventType, "inauguracion");
+  assert.equal(enforceDateCompleteness(result)[1].status, "approved");
+});
+
+test("shareOpeningAcrossSiblings compares the day in Chile time, not UTC", () => {
+  const late = { ...cycleOpening, openingDatetime: "2026-12-12T00:30:00.000Z" }; // 21:30 on the 11th
+  const result = shareOpeningAcrossSiblings([late, cycleSibling], [itemWithPublishedDate, itemWithPublishedDate]);
+  assert.equal(result[1].openingDatetime, late.openingDatetime);
+});
+
+test("shareOpeningAcrossSiblings never shares across posts, days, venues, or without a start date", () => {
+  const otherPost = { ...itemWithPublishedDate };
+  const cases = [
+    [cycleSibling, otherPost],
+    [{ ...cycleSibling, runStartDate: "2026-12-18" }, itemWithPublishedDate],
+    [{ ...cycleSibling, runStartDate: null }, itemWithPublishedDate],
+    [{ ...cycleSibling, placeName: "Casa Pauly" }, itemWithPublishedDate],
+    [{ ...cycleSibling, status: "rejected" as const }, itemWithPublishedDate],
+  ] as const;
+  for (const [sibling, item] of cases) {
+    const result = shareOpeningAcrossSiblings([cycleOpening, sibling], [itemWithPublishedDate, item]);
+    assert.equal(result[1].openingDatetime, null);
+  }
+});
+
+test("shareOpeningAcrossSiblings shares nothing from a guided visit, or when the post has two different openings", () => {
+  const visit = { ...cycleOpening, eventType: "visita_guiada" as const };
+  assert.equal(shareOpeningAcrossSiblings([visit, cycleSibling], [itemWithPublishedDate, itemWithPublishedDate])[1].openingDatetime, null);
+
+  const second = { ...cycleOpening, openingDatetime: "2026-12-11T15:00:00.000Z" };
+  const items = [itemWithPublishedDate, itemWithPublishedDate, itemWithPublishedDate];
+  assert.equal(shareOpeningAcrossSiblings([cycleOpening, second, cycleSibling], items)[2].openingDatetime, null);
 });

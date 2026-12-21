@@ -5587,3 +5587,13 @@ baseline for Nov 1 - Dec 19, 2026 was 20 of 36 (56%), from ~20 outlets. The
 wider list finds far more small venues, so it gives a lower and more honest
 number for the same period. Coverage isn't comparable between months if the
 outlet list changes: re-measure an older month after changing it.
+
+## Shared opening across shows of one post (2026-12-20)
+
+A post that announces several shows with one opening and no closing date used
+to lose all but the first: Haiku attached the opening to one show and
+`enforceDateCompleteness` rejected the rest (3 of 4 in Puerto Montt's December
+cycle). `shareOpeningAcrossSiblings` (`discover.ts`) now gives that opening to
+the sibling shows from the same post that start that same day at the same
+venue. It never shares a guided visit, and shares nothing when the post has
+two different openings.
