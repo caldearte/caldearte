@@ -785,6 +785,42 @@ export const KNOWN_SOURCES: KnownSource[] = [
     fixedLocation: { location: "Frutillar", placeName: "Teatro del Lago" },
   },
   {
+    url: "https://culturapuertomontt.cl/wp-json/wp/v2/posts?categories=40&per_page=20&_embed=1",
+    note:
+      'Corporación Cultural de Puerto Montt — noticias (categoría 40), encontrada 2026-12-20 en la medición de cobertura. Es la voz de la Casa del Arte Diego Rivera (4 salas), la Casa Pauly y el MUPA: no teníamos ninguna muestra de esos espacios. El sitio era Wix y estaba descartado; ahora es WordPress con API abierta.\n\nFeed de noticias, así que lleva includeFilter sobre título y bajada (como uoh.cl). Medido contra las 83 noticias desde marzo de 2026: pasan 12, entre ellas todos los ciclos de exposiciones; mirando también el cuerpo pasaban 31, casi todo teatro, cine e institucional. Una noticia suele anunciar varias muestras a la vez (cuatro en diciembre).\n\nNo se usa su tipo "exposicion" de la API: no trae fechas y el ciclo de diciembre no está cargado ahí. Tampoco su Instagram (@casadelartediegorivera, 6.700 posts, casi todo cartelera de teatro). Sin fixedLocation: son varios recintos y el texto dice cuál.',
+    lastReviewedAt: "2026-12-20",
+    extractor: {
+      kind: "wordpressRestApi",
+      titleField: "title.rendered",
+      linkField: "link",
+      imageField: "_embedded.wp:featuredmedia.0.source_url",
+      descriptionField: "content.rendered",
+      publishedDateField: "date",
+      includeFilter: {
+        pattern: /\bexposici[oó]n(es)?\b|\bexpon(e|en|ga)\b|\bexhib|\bmuestra\b|\bartes? visual/i,
+        fields: ["title.rendered", "excerpt.rendered"],
+      },
+    },
+  },
+  {
+    url: "https://culturaimo.muniovalle.cl/wp-json/wp/v2/posts?categories=52&per_page=20&_embed=1",
+    note:
+      'Corporación Cultural Municipal de Ovalle — noticias (categoría 52), encontrada 2026-12-20 en la medición de cobertura ("Liminal", no estaba en la base). Anuncia cada muestra de la Galería Homero Martínez Salas y de la Ventana Visual del Teatro Municipal, casi siempre con día y hora de inauguración: 11 desde marzo de 2026, ninguna en la base.\n\nFeed de noticias con includeFilter sobre título y bajada: pasan 13 de 73; el resto es teatro, música y cine. Sin fixedLocation: dos salas, el texto dice cuál. Su Instagram (@ovalle_cultura) no se sigue, la web alcanza.',
+    lastReviewedAt: "2026-12-20",
+    extractor: {
+      kind: "wordpressRestApi",
+      titleField: "title.rendered",
+      linkField: "link",
+      imageField: "_embedded.wp:featuredmedia.0.source_url",
+      descriptionField: "content.rendered",
+      publishedDateField: "date",
+      includeFilter: {
+        pattern: /\bexposici[oó]n(es)?\b|\bexpon(e|en|ga)\b|\bexhib|\bmuestra\b|\bartes? visual/i,
+        fields: ["title.rendered", "excerpt.rendered"],
+      },
+    },
+  },
+  {
     url: "https://www.mhnv.gob.cl/cartelera",
     note:
       "Museo de Historia Natural de Valparaíso (MHNV) — encontrada 2026-08-25 " +
