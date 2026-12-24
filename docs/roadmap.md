@@ -545,6 +545,13 @@ building infra" discipline the rest of this project has followed.
 
 ## Phase 4 — Social distribution (Instagram shipped 2026-08-23; Facebook shipped 2026-09-25; TikTok not started)
 
+- **Photo tags on the Instagram carousel (2026-12-24, Daniel).** Each slide
+  tags its own event's venue and artists (`user_tags`), on top of the "Con:
+  @handle" caption line, and the handles now also come from the catalog
+  (`event_artists`, `venues`), not just the event row. At most 20 accounts
+  per carousel. A tag Instagram refuses (private or renamed account) is
+  dropped and the post goes out without it. DMs stay manual: Instagram's API
+  can't write first to someone who hasn't written to us.
 - **Facebook, shipped 2026-09-25 (Daniel: reviving Caldearte's own
   +10-year-old Facebook Page).** Same carousel images as Instagram,
   posted right after it in the same `social-publish` run

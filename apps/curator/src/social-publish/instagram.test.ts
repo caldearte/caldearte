@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { waitUntilContainerReady, publishInstagramCarousel, createCarouselItem, publishCarousel, fetchRetryingConnectErrors, type InstagramClientConfig } from "./instagram.js";
+import { waitUntilContainerReady, publishInstagramCarousel, createCarouselItem, createTaggedCarouselItem, publishCarousel, fetchRetryingConnectErrors, type InstagramClientConfig } from "./instagram.js";
 
 const CONFIG: InstagramClientConfig = { igBusinessAccountId: "17841432827710890", accessToken: "IGAAtest" };
 
@@ -250,4 +250,52 @@ test("publishCarousel gives up after the 'media not ready' retries run out", asy
 
   await assert.rejects(() => withStubFetch(stub, () => publishCarousel(CONFIG, "container-123", "caption", [0, 0])), /2207027/);
   assert.equal(posts, 3);
+});
+
+// Answers like Instagram does when a tag is bad: the whole item is refused.
+function tagStub(refused: string[], attempts: string[][]) {
+  return (async (input: RequestInfo | URL) => {
+    const raw = new URL(input as string).searchParams.get("user_tags");
+    const handles = raw ? (JSON.parse(raw) as { username: string }[]).map((t) => t.username) : [];
+    attempts.push(handles);
+    if (handles.some((h) => refused.includes(h))) return jsonResponse({ error: { message: "Invalid user", code: 110 } }, false);
+    return jsonResponse({ id: `item:${handles.join(",")}` });
+  }) as typeof fetch;
+}
+
+test("createTaggedCarouselItem sends every tag in one request, each inside the image", async () => {
+  let sent: { username: string; x: number; y: number }[] = [];
+  const stub = (async (input: RequestInfo | URL) => {
+    sent = JSON.parse(new URL(input as string).searchParams.get("user_tags")!);
+    return jsonResponse({ id: "item" });
+  }) as typeof fetch;
+  await withStubFetch(stub, () => createTaggedCarouselItem(CONFIG, "https://example.com/1.jpg", ["galeria", "artista"], 0));
+  assert.deepEqual(sent.map((t) => t.username), ["galeria", "artista"]);
+  assert.ok(sent.every((t) => t.x > 0 && t.x < 1 && t.y > 0 && t.y < 1));
+  assert.notEqual(sent[0].x, sent[1].x);
+});
+
+test("createTaggedCarouselItem drops only the tag Instagram refuses", async () => {
+  const attempts: string[][] = [];
+  const id = await withStubFetch(tagStub(["privada"], attempts), () =>
+    createTaggedCarouselItem(CONFIG, "https://example.com/1.jpg", ["galeria", "privada", "artista"], 0),
+  );
+  assert.equal(id, "item:galeria,artista");
+});
+
+test("createTaggedCarouselItem publishes untagged when every tag is refused", async () => {
+  for (const tags of [["a"], ["a", "b"]]) {
+    const attempts: string[][] = [];
+    assert.equal(await withStubFetch(tagStub(["a", "b"], attempts), () => createTaggedCarouselItem(CONFIG, "https://example.com/1.jpg", tags, 0)), "item:");
+  }
+});
+
+test("createTaggedCarouselItem doesn't blame the tags for a bad token", async () => {
+  let calls = 0;
+  const stub = (async () => {
+    calls++;
+    return jsonResponse({ error: { message: "Invalid OAuth access token", code: 190 } }, false);
+  }) as typeof fetch;
+  await assert.rejects(() => withStubFetch(stub, () => createTaggedCarouselItem(CONFIG, "https://example.com/1.jpg", ["a", "b"], 0)), /Invalid OAuth/);
+  assert.equal(calls, 1);
 });
