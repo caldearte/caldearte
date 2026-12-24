@@ -18,7 +18,7 @@ import { tavilySearch, type FetchLike, type TavilyImage } from "../lib/tavily.js
 import { isChileanLocation, locationsOverlap, stripAccents } from "../lib/locations.js";
 import { matchesKnownExclusion, matchesKnownLowQualityDomain } from "../lib/known-exclusions.js";
 import { normalizeTitle } from "../lib/event-filters.js";
-import { parseLocalDatetimeToUtcIso } from "../lib/opening-time.js";
+import { parseLocalDatetimeToUtcIso, utcIsoToSantiagoDateParts } from "../lib/opening-time.js";
 import type { BrightSourceItem } from "./extractors.js";
 
 export { normalizeTitle };
@@ -1409,6 +1409,49 @@ export function fillRunStartFromPublishedDate(candidates: EventCandidate[], item
   });
 }
 
+// Real gap found 2026-12-20 (culturapuertomontt.cl): one news post announced
+// four shows opening together on December 11 with a single "lanzamiento" at
+// 19:00 and no closing date. Haiku put the opening on the first show only,
+// so enforceDateCompleteness dropped the other three (a start date alone is
+// not enough). When shows from the SAME post open at the same venue on the
+// day of that opening, the opening is theirs too: a fact already in the
+// text, not a guessed date.
+//
+// Every condition is needed. Only an inauguración is shared, never a guided
+// visit (that one belongs to a single show). Two different openings in one
+// post leave it ambiguous whose is whose, so nothing is shared. A sibling
+// with no start date, or another day or venue, keeps its own dates.
+// `items[i]` is the post candidate i came from: siblings share the reference.
+export function shareOpeningAcrossSiblings(candidates: EventCandidate[], items: BrightSourceItem[]): EventCandidate[] {
+  const openingsByItem = new Map<BrightSourceItem, EventCandidate[]>();
+  candidates.forEach((c, i) => {
+    if (c.status !== "approved" || c.eventType !== "inauguracion" || !c.openingDatetime) return;
+    openingsByItem.set(items[i], [...(openingsByItem.get(items[i]) ?? []), c]);
+  });
+  const samePlace = (a: EventCandidate, b: EventCandidate) =>
+    normalizeTitle(a.location) === normalizeTitle(b.location) && normalizeTitle(a.placeName ?? "") === normalizeTitle(b.placeName ?? "");
+
+  return candidates.map((c, i) => {
+    if (c.status !== "approved" || c.openingDatetime || !c.runStartDate) return c;
+    const openings = openingsByItem.get(items[i]) ?? [];
+    if (new Set(openings.map((o) => o.openingDatetime)).size !== 1) return c;
+    const source = openings.find((o) => samePlace(o, c));
+    if (!source?.openingDatetime || santiagoDay(source.openingDatetime) !== c.runStartDate) return c;
+    return {
+      ...c,
+      eventType: "inauguracion" as const,
+      openingDatetime: source.openingDatetime,
+      openingTimeConfirmed: source.openingTimeConfirmed,
+      curationReasoning: `${c.curationReasoning} [FILTRO DE CÓDIGO: abre el mismo día y en el mismo lugar que "${source.title}", anunciada en la misma publicación; comparte su inauguración]`,
+    };
+  });
+}
+
+function santiagoDay(iso: string): string | null {
+  const parts = utcIsoToSantiagoDateParts(iso);
+  return parts && `${parts.year}-${String(parts.month0 + 1).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
 export interface BrightSourceCurateOpts {
   fixedLocation?: { location: string; placeName: string; address?: string };
   // Items per curation call, default CURATE_CHUNK_SIZE. The safety-net
@@ -1575,10 +1618,11 @@ export async function curateBrightSourceItems(
   // mergeBrightSourceCandidate), so the same safety net that catches a
   // malformed/foreign location elsewhere should cover that path too.
   const locationFiltered = applyLocationFilter(dateBackfilled);
+  const openingShared = shareOpeningAcrossSiblings(nullifyOpeningDatetimeForKnownSources(locationFiltered), presentItems);
   const filteredCandidates = logBareDomainSourceUrls(
     enforceSourceUrlInvariant(
       applyKnownExclusionsFilter(
-        nullifyAggregatorSourceUrls(enforceDateCompleteness(nullifyOpeningDatetimeForKnownSources(locationFiltered)), multiEventIndices),
+        nullifyAggregatorSourceUrls(enforceDateCompleteness(openingShared), multiEventIndices),
       ),
     ),
   );

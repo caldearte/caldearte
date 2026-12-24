@@ -204,22 +204,91 @@ function toSocialEvent(e: EventWithRegion): SocialEvent {
   };
 }
 
-// Appends an @mention line for every distinct Instagram-sourced venue AND
-// artist in this carousel — Daniel 2026-08-23 (venue), extended
+// Instagram's own cap on @mentions in a caption; a post takes the same
+// number of photo tags.
+const MAX_HANDLES = 20;
+const INSTAGRAM_HANDLE = /^[a-z0-9._]{1,30}$/;
+
+// The accounts behind each event — the venue's first, then the artists' —
+// one list per event, same order. Daniel 2026-08-23 (venue), extended
 // 2026-08-25 to artists after a real signal: a tagged venue resshared and
 // got a real reply, and the post's ARTIST (never tagged) still liked and
-// thanked it publicly, unprompted, on their own. Both give the tagged
-// account a real incentive to reshare to their own audience, which a
-// caption with no tag doesn't give them. Venue and artist handles are
-// deliberately kept in ONE combined, deduped list (not two separate
-// lines) — a carousel where the same account is both the venue AND
-// tagged as the artist (a solo-practice space) would otherwise repeat
-// itself. Only ever set for the Instagram pipeline, so a carousel with
-// neither produces the base caption unchanged.
-function withVenueMentions(caption: string, events: SocialEvent[]): string {
-  const handles = [
-    ...new Set(events.flatMap((e) => [e.sourceAccount, e.artistInstagramHandle]).filter((h): h is string => Boolean(h))),
-  ];
+// thanked it publicly, unprompted. Both give the account a real incentive
+// to reshare to their own audience.
+//
+// 2026-12-24 (Daniel): also tagged on their own slide, not just named in the
+// caption, and the handles come from the catalog too — of 158 events posted
+// since November the event row had the artist's for 32, the catalog for 52.
+//
+// Each account appears once per carousel (its first event), and when there
+// are more than MAX_HANDLES every event keeps its first ones: a group show
+// must not use up the room of the slides after it.
+export function handlesByEvent(events: SocialEvent[], catalog: CatalogHandles): string[][] {
+  const candidates = events.map((e) => {
+    const venue = e.sourceAccount ?? catalog.venueByEvent.get(e.id);
+    return [venue, e.artistInstagramHandle, ...(catalog.artistsByEvent.get(e.id) ?? [])]
+      .filter((h): h is string => Boolean(h))
+      .map((h) => h.trim().replace(/^@/, "").toLowerCase())
+      .filter((h) => INSTAGRAM_HANDLE.test(h) && !catalog.hidden.has(h));
+  });
+  const result: string[][] = events.map(() => []);
+  const seen = new Set<string>();
+  const longest = Math.max(0, ...candidates.map((c) => c.length));
+  for (let rank = 0; rank < longest; rank++) {
+    for (const [i, handles] of candidates.entries()) {
+      const handle = handles[rank];
+      if (!handle || seen.has(handle) || seen.size >= MAX_HANDLES) continue;
+      seen.add(handle);
+      result[i].push(handle);
+    }
+  }
+  return result;
+}
+
+export interface CatalogHandles {
+  venueByEvent: Map<string, string>;
+  artistsByEvent: Map<string, string[]>;
+  // Accounts whose artist/venue page is hidden from the site: never named.
+  hidden: Set<string>;
+}
+
+// Best-effort: without the catalog the carousel still goes out with the
+// handles the event rows carry.
+async function loadCatalogHandles(supabase: SupabaseClient<Database>, events: SocialEvent[], rows: EventRow[]): Promise<CatalogHandles> {
+  const catalog: CatalogHandles = { venueByEvent: new Map(), artistsByEvent: new Map(), hidden: new Set() };
+  const ids = events.map((e) => e.id);
+  const venueIdByEvent = new Map(rows.filter((r) => ids.includes(r.id) && r.venue_id).map((r) => [r.id, r.venue_id as string]));
+  try {
+    const linksRes = await supabase.from("event_artists").select("event_id, artist_id").in("event_id", ids);
+    if (linksRes.error) throw new Error(linksRes.error.message);
+    const links = linksRes.data ?? [];
+    const [artistsRes, venuesRes] = await Promise.all([
+      supabase.from("artists").select("id, instagram_handle, public_hidden_at").in("id", [...new Set(links.map((l) => l.artist_id))]),
+      supabase.from("venues").select("id, instagram_handle, public_hidden_at").in("id", [...new Set(venueIdByEvent.values())]),
+    ]);
+    if (artistsRes.error) throw new Error(artistsRes.error.message);
+    if (venuesRes.error) throw new Error(venuesRes.error.message);
+    const handleById = new Map<string, string>();
+    for (const row of [...(artistsRes.data ?? []), ...(venuesRes.data ?? [])]) {
+      if (!row.instagram_handle) continue;
+      if (row.public_hidden_at) catalog.hidden.add(row.instagram_handle.toLowerCase());
+      else handleById.set(row.id, row.instagram_handle);
+    }
+    for (const { event_id, artist_id } of links) {
+      const handle = handleById.get(artist_id);
+      if (handle) catalog.artistsByEvent.set(event_id, [...(catalog.artistsByEvent.get(event_id) ?? []), handle]);
+    }
+    for (const [eventId, venueId] of venueIdByEvent) {
+      const handle = handleById.get(venueId);
+      if (handle) catalog.venueByEvent.set(eventId, handle);
+    }
+  } catch (err) {
+    console.warn(`[social-publish] couldn't read the catalog's handles, using the events' own: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return catalog;
+}
+
+function withMentions(caption: string, handles: string[]): string {
   if (handles.length === 0) return caption;
   return `${caption}\n\nCon: ${handles.map((h) => `@${h}`).join(" ")}`;
 }
@@ -488,14 +557,17 @@ export async function run(deps: RunDeps = {}): Promise<void> {
     // profile. Posting that same text to Facebook would just show up as
     // inert, unlinked "@handle" text with no account behind it — Daniel
     // 2026-09-25, right after the first real Facebook post went out.
-    const instagramCaption = withVenueMentions(caption, dynamicSlides);
+    const eventHandles = handlesByEvent(dynamicSlides, await loadCatalogHandles(supabase, dynamicSlides, events));
+    const instagramCaption = withMentions(caption, eventHandles.flat());
+    // Lined up with imageUrls: the cover and closing slides carry no tags.
+    const tagsByImage = zone ? [[], ...eventHandles] : [...eventHandles, []];
 
     if (dryRun) {
       console.log(
         `[social-publish] DRY RUN — would publish a carousel${label} with ${dynamicSlides.length} event(s) + ${zone ? "cover" : "closing"} slide (window ${shown.start}..${shown.end}).\n` +
           `  Instagram caption: ${instagramCaption}\n` +
           `  Facebook caption: ${caption}\n` +
-          imageUrls.map((url, i) => `  [${i + 1}/${imageUrls.length}] ${url}`).join("\n"),
+          imageUrls.map((url, i) => `  [${i + 1}/${imageUrls.length}] ${url}${tagsByImage[i].length > 0 ? ` (tags: ${tagsByImage[i].map((h) => `@${h}`).join(" ")})` : ""}`).join("\n"),
       );
       continue;
     }
@@ -505,7 +577,7 @@ export async function run(deps: RunDeps = {}): Promise<void> {
       await sleep(ZONE_GAP_MS);
     }
     console.log(`[social-publish] publishing a carousel${label} with ${dynamicSlides.length} event(s) + ${zone ? "cover" : "closing"} slide (window ${shown.start}..${shown.end}).`);
-    const publishedId = await publish(instagramConfig, imageUrls, instagramCaption);
+    const publishedId = await publish(instagramConfig, imageUrls, instagramCaption, undefined, undefined, tagsByImage);
     publishedBefore = true;
     console.log(`[social-publish] published, Instagram media id ${publishedId}.`);
 

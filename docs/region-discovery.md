@@ -5549,3 +5549,51 @@ Cost: the 197 measurement calls, at the biggest pools (Santiago, up to 75 events
 The daily digest lists every candidate the check held back ("Descartados como duplicados por el modelo"), with the show it matched (linked), the model's reason and the source post, since this section is the only place a wrong call would show. The same day, the 4 duplicates the measurement found live were removed by hand.
 
 Do any sources repeat themselves enough to drop or special-case? Measured the same day, no. Hand removals over 90 days are spread thin and follow single events, not accounts: concepcioncultural 5 (all the Prado in Concepción), biav_valpo 4 (the bienal), fundacionmecenas 4. The accounts whose reposts the deterministic tiers skip most (culturaprovidencia 55 skipped vs 3 inserted in 60 days, espaciocultural.lamerced 20/2, factor__f 17/2) are each the only source for their own venue, so dropping one would lose its shows, and with Haiku 5.5 their skipped reposts cost cents a month.
+
+## Monthly coverage measurement (2026-12-20)
+
+`apps/curator/src/coverage-measure` answers "of the exhibitions the press
+says opened last month, how many did we have?". It is one of the gates for a
+second country (at least 80%), and its list of misses is where the next
+sources come from. It reads events and changes none.
+
+1. Reads 88 newspapers, radios, magazines and university news sites from
+   all regions and Santiago that are not our own sources
+   (`press-sources.ts`), through WordPress's public API or, for three of
+   them, their RSS search.
+2. Haiku 5.5 lists the exhibitions and opening dates each article gives, in
+   batches of 3 and reading every article twice. Measured on 156 articles:
+   batches of 1, 3 and 8 found the same number, and two identical runs
+   differed as much as two sizes did, so a second reading helps and a
+   smaller batch doesn't. Undated shows are dropped, not guessed.
+3. Code, not the model, compares them with `events` and
+   `rejected_candidates`: found, taken down by us (not counted), rejected
+   (with its reason, to catch a wrong filter), doubtful (same venue and
+   dates, another title: a person decides) or never reached us. Police and
+   military venues are left out, as the curation policy does.
+4. Lists the venues behind the misses that we don't follow, with their
+   Instagram account when the article gives it: the to-do list for new
+   sources. Nothing is added by itself.
+5. Saves the month in `coverage_measurements` (measuring it again replaces
+   it), which `/admin` (Misión) shows month by month, and emails the
+   percentage by zone and the lists.
+
+`measure-coverage.yml` runs it on the 8th for the previous month; run it by
+hand with a `month` to repeat one. It costs about US$0.30 a month, logged in
+`api_usage_log` as `coverage_measure`.
+
+Read it as a trend, and only against its own earlier months. The hand-made
+baseline for Nov 1 - Dec 19, 2026 was 20 of 36 (56%), from ~20 outlets. The
+wider list finds far more small venues, so it gives a lower and more honest
+number for the same period. Coverage isn't comparable between months if the
+outlet list changes: re-measure an older month after changing it.
+
+## Shared opening across shows of one post (2026-12-20)
+
+A post that announces several shows with one opening and no closing date used
+to lose all but the first: Haiku attached the opening to one show and
+`enforceDateCompleteness` rejected the rest (3 of 4 in Puerto Montt's December
+cycle). `shareOpeningAcrossSiblings` (`discover.ts`) now gives that opening to
+the sibling shows from the same post that start that same day at the same
+venue. It never shares a guided visit, and shares nothing when the post has
+two different openings.

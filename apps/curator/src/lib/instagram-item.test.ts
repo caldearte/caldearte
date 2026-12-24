@@ -249,6 +249,16 @@ test("matchExcludedCategory is scoped per account+category, never blanket by acc
   );
 });
 
+test("matchExcludedCategory ignores the category word inside the venue's own name", () => {
+  const account = "teatromunicipalchillanoficial";
+  assert.equal(
+    matchExcludedCategory(account, "¡Una nueva exposición llega al Teatro Municipal de Chillán! Inauguración: martes 1 de diciembre. #TeatroMunicipaldeChillán"),
+    null,
+  );
+  assert.equal(matchExcludedCategory(account, "Obra de teatro familiar en el Teatro Municipal de Chillán"), "teatro");
+  assert.equal(matchExcludedCategory(account, "Gran concierto en el Teatro Municipal de Chillán"), "concierto");
+});
+
 test("matchExcludedCategory returns null for a null caption", () => {
   assert.equal(matchExcludedCategory("culturarecoleta", null), null);
 });

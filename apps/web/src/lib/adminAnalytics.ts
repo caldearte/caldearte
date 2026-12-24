@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth, isAdminSession } from "@/lib/auth";
+import type { CoverageMeasurement } from "@/lib/coverageHistory";
 
 export interface AdminAnalyticsPayload {
   generatedAt: string;
@@ -144,6 +145,8 @@ export interface AdminAnalyticsPayload {
   venues?: AdminVenue[];
   // system_config.monthly_budget_usd (Anthropic ceiling), /admin/maquina.
   monthlyBudgetUsd?: number | null;
+  // Monthly coverage measurement, newest first — Misión page, 2026-12-20.
+  coverageMeasurements?: CoverageMeasurement[];
 }
 
 export interface AdminVenue {

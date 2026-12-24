@@ -115,6 +115,18 @@ const EXCLUDED_CATEGORIES_BY_ACCOUNT: ReadonlyMap<string, readonly string[]> = (
   return map;
 })();
 
+// Venues whose own name contains one of their excluded categories. Real bug
+// (found 2026-12-20): "Teatro Municipal de Chillán" signs nearly every
+// caption with its name, so the "teatro" exclusion dropped all 109 posts it
+// matched since October, two real exhibitions among them ("Visibilizar la
+// flora y fauna en la Región de Ñuble", "Mil Colores de Mujer"). The name is
+// removed before matching; "teatro" anywhere else still excludes the post.
+// museotaller is NOT here on purpose: its matches were checked and are
+// really workshops.
+const OWN_NAME_BY_ACCOUNT: ReadonlyMap<string, RegExp> = new Map([
+  ["teatromunicipalchillanoficial", /teatro\s*municipal/gi],
+]);
+
 // Returns the matched category (for the audit trail) when this specific
 // account is excluded for a category the caption mentions, or null
 // otherwise. Deliberately per-account, not a blind keyword filter like
@@ -129,7 +141,9 @@ export function matchExcludedCategory(account: string, caption: string | null): 
   if (!caption) return null;
   const categories = EXCLUDED_CATEGORIES_BY_ACCOUNT.get(account);
   if (!categories) return null;
-  const lower = caption.toLowerCase();
+  const ownName = OWN_NAME_BY_ACCOUNT.get(account);
+  const text = ownName ? caption.replace(ownName, " ") : caption;
+  const lower = text.toLowerCase();
   return categories.find((category) => lower.includes(category)) ?? null;
 }
 

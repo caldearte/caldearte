@@ -1039,6 +1039,22 @@ test("extractWordpressItems: with no excludeFilters configured, nothing changes 
   assert.equal(extractWordpressItems(items, CHILECULTURA_CONFIG, "https://chilecultura.gob.cl/api").length, 1);
 });
 
+// --- descriptionRegex: page-builder body (uoh.cl, 2026-12-19) ---
+
+test("extractWordpressItems: descriptionRegex keeps only the article, without shortcodes, breadcrumb or related news", () => {
+  const config = { ...PARQUE_CULTURAL_CONFIG, descriptionField: "content.rendered", descriptionRegex: /\[vc_column_text[^\]]*\]([\s\S]*?)\[vc_section/ };
+  const rendered =
+    '<p>[vc_section css=&#8221;.a{}&#8221;][vc_row]<ol><li>Inicio</li></ol>[vc_column_text css_animation=&#8221;none&#8221;]<p>Hasta el 30 de enero.</p>[/vc_column_text][vc_column_text]<p>Son 19 obras.</p>[/vc_column_text][/vc_row][/vc_section][vc_section]<h2>Te Recomendamos</h2>[/vc_section]';
+  const [item] = extractWordpressItems([{ title: { rendered: "Muestra" }, content: { rendered } }], config, "https://example.cl/agenda");
+  assert.equal(item.description, "Hasta el 30 de enero. Son 19 obras.");
+});
+
+test("extractWordpressItems: descriptionRegex without a match keeps the whole description", () => {
+  const config = { ...PARQUE_CULTURAL_CONFIG, descriptionField: "content.rendered", descriptionRegex: /<article>([\s\S]*?)<\/article>/ };
+  const [item] = extractWordpressItems([{ title: { rendered: "Muestra" }, content: { rendered: "<p>Texto [sic] completo</p>" } }], config, "https://example.cl/agenda");
+  assert.equal(item.description, "Texto [sic] completo");
+});
+
 // --- publishedDateField: the source post's own publish date (noticias.udec.cl, 2026-08-13) ---
 
 test("extractWordpressItems reads publishedDate from the configured field when set", () => {
