@@ -101,12 +101,14 @@ export async function createCarouselItem(
   config: InstagramClientConfig,
   imageUrl: string,
   retryDelayMs = MEDIA_DOWNLOAD_RETRY_DELAY_MS,
+  tags: string[] = [],
 ): Promise<string> {
   for (let attempt = 1; attempt <= MEDIA_DOWNLOAD_RETRY_ATTEMPTS; attempt++) {
     try {
       const { id } = await graphPost(`${config.igBusinessAccountId}/media`, {
         image_url: imageUrl,
         is_carousel_item: "true",
+        ...(tags.length > 0 ? { user_tags: JSON.stringify(userTags(tags)) } : {}),
         access_token: config.accessToken,
       }, retryDelayMs);
       return id;
@@ -117,6 +119,53 @@ export async function createCarouselItem(
     }
   }
   throw new Error("unreachable");
+}
+
+// Photo tags need a position. They only show when someone taps the slide,
+// so they just line up along the bottom, clear of each other.
+function userTags(handles: string[]): { username: string; x: number; y: number }[] {
+  return handles.map((username, i) => ({ username, x: Number(((i + 1) / (handles.length + 1)).toFixed(2)), y: 0.9 }));
+}
+
+// Errors a tag can't have caused: a failed image download, Meta's throttle,
+// a bad token. Trying again with fewer tags would only repeat them.
+function isUnrelatedToTags(message: string): boolean {
+  return isMediaDownloadError(message) || isActivityThrottleError(message) || message.includes('"code":190');
+}
+
+// Instagram refuses the whole item when one tag is bad (private account,
+// renamed or closed handle). A tag is a nice-to-have, so it must never cost
+// the post: find which ones pass, one by one, and publish with those.
+export async function createTaggedCarouselItem(
+  config: InstagramClientConfig,
+  imageUrl: string,
+  tags: string[],
+  retryDelayMs = MEDIA_DOWNLOAD_RETRY_DELAY_MS,
+): Promise<string> {
+  const attempt = async (handles: string[]): Promise<string | null> => {
+    try {
+      return await createCarouselItem(config, imageUrl, retryDelayMs, handles);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (handles.length === 0 || isUnrelatedToTags(message)) throw err;
+      console.warn(`[social-publish] Instagram refused the tags ${handles.map((h) => `@${h}`).join(" ")}: ${message}`);
+      return null;
+    }
+  };
+
+  const allTags = await attempt(tags);
+  if (allTags) return allTags;
+  let accepted: string[] = [];
+  let itemId: string | null = null;
+  if (tags.length > 1) {
+    for (const tag of tags) {
+      const id = await attempt([...accepted, tag]);
+      if (!id) continue;
+      accepted = [...accepted, tag];
+      itemId = id;
+    }
+  }
+  return itemId ?? createCarouselItem(config, imageUrl, retryDelayMs);
 }
 
 // Step 2: bundle the item creation_ids into one carousel container,
@@ -275,13 +324,15 @@ export async function publishInstagramCarousel(
   caption: string,
   pollIntervalMs = CONTAINER_POLL_INTERVAL_MS,
   mediaRetryDelayMs = MEDIA_DOWNLOAD_RETRY_DELAY_MS,
+  // Handles to tag on each image, same order as imageUrls.
+  tagsByImage: string[][] = [],
 ): Promise<string> {
   if (imageUrls.length < 2 || imageUrls.length > 10) {
     throw new Error(`Instagram carousels need 2-10 images, got ${imageUrls.length}`);
   }
   const itemIds: string[] = [];
-  for (const imageUrl of imageUrls) {
-    itemIds.push(await createCarouselItem(config, imageUrl, mediaRetryDelayMs));
+  for (const [i, imageUrl] of imageUrls.entries()) {
+    itemIds.push(await createTaggedCarouselItem(config, imageUrl, tagsByImage[i] ?? [], mediaRetryDelayMs));
   }
   const containerId = await createCarouselContainer(config, itemIds, caption);
   await waitUntilContainerReady(config, containerId, pollIntervalMs);

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { run } from "./run.js";
+import { run, handlesByEvent, type CatalogHandles } from "./run.js";
+import type { SocialEvent } from "./selection.js";
 
 const hasLocalSupabase = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -31,6 +32,7 @@ function fakeSupabase(tables: Record<string, unknown[]>) {
         eq: () => builder,
         is: () => builder,
         gte: () => builder,
+        in: () => builder,
         insert: async () => ({ error: new Error("dry run should never insert") }),
         then: (resolve: (v: { data: unknown[]; error: null }) => void) => resolve({ data, error: null }),
       };
@@ -53,6 +55,7 @@ function flakySupabase(tables: Record<string, unknown[]>, failingTable: string, 
         eq: () => builder,
         is: () => builder,
         gte: () => builder,
+        in: () => builder,
         insert: async () => ({ error: new Error("dry run should never insert") }),
         then: (resolve: (v: { data: unknown[] | null; error: Error | null }) => void) => {
           if (table === failingTable && calls < failCount) {
@@ -976,4 +979,54 @@ test("run(): Sunday's carousel and a next-morning catch-up never take in the pos
     new Date("2026-12-23T12:00:00.000Z"),
   );
   assert.match(catchUp[0].caption, /^Hoy y mañana/);
+});
+
+function handlesEvent(id: string, sourceAccount: string | null, artistInstagramHandle: string | null = null): SocialEvent {
+  return { id, sourceAccount, artistInstagramHandle } as SocialEvent;
+}
+const catalogOf = (c: Partial<CatalogHandles> = {}): CatalogHandles => ({ venueByEvent: new Map(), artistsByEvent: new Map(), hidden: new Set(), ...c });
+
+test("handlesByEvent: adds the catalog's artists, and its venue only when the event came from the web", () => {
+  const events = [handlesEvent("ig", "cuenta_origen", "artista_uno"), handlesEvent("web", null)];
+  const catalog = catalogOf({
+    venueByEvent: new Map([["ig", "otro_espacio"], ["web", "galeria_web"]]),
+    artistsByEvent: new Map([["ig", ["Artista_Uno", "artista_dos"]]]),
+  });
+  assert.deepEqual(handlesByEvent(events, catalog), [["cuenta_origen", "artista_uno", "artista_dos"], ["galeria_web"]]);
+});
+
+test("handlesByEvent: leaves out hidden accounts and malformed handles", () => {
+  const catalog = catalogOf({ artistsByEvent: new Map([["e", ["oculta", "con espacio", "ok.artista"]]]), hidden: new Set(["oculta"]) });
+  assert.deepEqual(handlesByEvent([handlesEvent("e", "galeria", "oculta")], catalog), [["galeria", "ok.artista"]]);
+});
+
+test("handlesByEvent: stops at 20, and a big group show doesn't use up the other events' room", () => {
+  const many = Array.from({ length: 30 }, (_, i) => `colectiva${i}`);
+  const result = handlesByEvent([handlesEvent("a", "galeria_a"), handlesEvent("b", "galeria_b", "artista_b")], catalogOf({ artistsByEvent: new Map([["a", many]]) }));
+  assert.equal(result.flat().length, 20);
+  assert.deepEqual(result[1], ["galeria_b", "artista_b"]);
+});
+
+test("run(): each slide carries its own event's tags; cover and closing slides carry none", async () => {
+  const cases = [
+    { now: "2026-10-13T22:30:00.000Z", opening: "2026-10-14T22:00:00.000Z", expected: [["galeria"], []] }, // Tuesday: closing slide last
+    { now: "2026-10-15T22:30:00.000Z", opening: "2026-10-16T22:30:00.000Z", expected: [[], ["galeria"]] }, // Thursday: cover first
+  ];
+  for (const { now, opening, expected } of cases) {
+    let tags: string[][] | undefined;
+    let slides = 0;
+    await run({
+      supabase: fakeSupabase({ events: [eventRow("e1", opening, "inauguracion", { source_account: "galeria" })], regions: [], social_post_log: [] }),
+      now: new Date(now),
+      instagramConfig: { igBusinessAccountId: "fake-account", accessToken: "fake-token" },
+      publishInstagramCarouselFn: async (_config, imageUrls, _caption, _poll, _retry, tagsByImage) => {
+        slides = imageUrls.length;
+        tags = tagsByImage;
+        return "fake-media-id";
+      },
+      sleepFn: async () => {},
+    });
+    assert.deepEqual(tags, expected);
+    assert.equal(slides, expected.length);
+  }
 });
