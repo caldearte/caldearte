@@ -329,6 +329,49 @@ export function findNextEvent(events: EventRecord[], todayStr: string, windowEnd
   return upcoming[0]?.e ?? null;
 }
 
+export interface UpcomingOpenings {
+  here: EventRecord[]; // the visitor's región, soonest first
+  elsewhere: EventRecord[]; // the rest of Chile, soonest first
+  hadOpeningsThisWeek: boolean; // some already happened, none is left
+}
+
+// The home's "Próximas inauguraciones" (ProximasSection). Only for a quiet
+// week: null as soon as the región still has an inauguración between today
+// and `weekEnd` (that week's agenda already leads the page), and null when
+// nothing at all is coming up. Visitas guiadas don't count either way.
+export function findUpcomingOpenings(
+  events: EventRecord[],
+  adminRegionName: string,
+  metaByCityId: Map<string, RegionMeta>,
+  todayStr: string,
+  weekStart: string,
+  weekEnd: string,
+  maxPerGroup = 4,
+): UpcomingOpenings | null {
+  const openings = events
+    .filter((e) => e.eventType === "inauguracion" && e.openingDatetime !== null)
+    .map((e) => ({ e, date: santiagoDateOfIso(e.openingDatetime!) }))
+    .filter(({ date }) => date >= weekStart)
+    .sort((a, b) => Date.parse(a.e.openingDatetime!) - Date.parse(b.e.openingDatetime!));
+  const hereIds = new Set(
+    filterByRegion(
+      openings.map(({ e }) => e),
+      adminRegionName,
+      metaByCityId,
+    ).map((e) => e.id),
+  );
+  const ahead = openings.filter(({ date }) => date >= todayStr);
+  if (ahead.some(({ e, date }) => hereIds.has(e.id) && date <= weekEnd)) return null;
+  const here = ahead.filter(({ e }) => hereIds.has(e.id)).map(({ e }) => e);
+  const elsewhere = ahead.filter(({ e }) => !hereIds.has(e.id)).map(({ e }) => e);
+  if (here.length === 0 && elsewhere.length === 0) return null;
+  return {
+    here: here.slice(0, maxPerGroup),
+    elsewhere: elsewhere.slice(0, maxPerGroup),
+    hadOpeningsThisWeek: openings.some(({ e, date }) => hereIds.has(e.id) && date < todayStr),
+  };
+}
+
 // Free-text search over title/artist/placeName — accent-insensitive via
 // cities.ts's matchesQuery, same normalization the city picker's search
 // box already relies on.

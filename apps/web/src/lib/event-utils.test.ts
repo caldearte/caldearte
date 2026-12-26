@@ -10,6 +10,7 @@ import {
   thumbnailsByCity,
   cityNamesFromEvents,
   findNextEvent,
+  findUpcomingOpenings,
   sumCounts,
   searchEvents,
   filterByPlaceName,
@@ -345,4 +346,41 @@ test("activityByRegion with closedBefore leaves out exhibitions that already clo
   const running = event({ id: "y", regionName: "Valparaíso", eventType: "exposicion", runStartDate: "2026-07-01", runEndDate: "2026-07-30" });
   assert.deepEqual(activityByRegion([closed, running], WEEK_START, WEEK_END, meta)["valparaiso"], { agenda: 0, total: 2 });
   assert.deepEqual(activityByRegion([closed, running], WEEK_START, WEEK_END, meta, TODAY)["valparaiso"], { agenda: 0, total: 1 });
+});
+
+const UPCOMING_META = buildRegionMetaByCityId([
+  { id: "r1", name: "Santiago", country: "CL", adminRegionName: "RM", adminRegionOrder: 7, adminRegionNumeral: "RM", lat: null, lng: null },
+  { id: "r2", name: "Valparaíso", country: "CL", adminRegionName: "Valparaíso", adminRegionOrder: 6, adminRegionNumeral: "V", lat: null, lng: null },
+]);
+const upcomingFor = (events: EventRecord[], max?: number) => findUpcomingOpenings(events, "RM", UPCOMING_META, "2026-12-26", "2026-12-21", "2026-12-27", max);
+const opening = (id: string, regionName: string, openingDatetime: string, overrides: Partial<EventRecord> = {}) => event({ id, regionName, openingDatetime, ...overrides });
+
+test("findUpcomingOpenings: a quiet week lists the next openings here and elsewhere, soonest first", () => {
+  const result = upcomingFor([
+    opening("rm-late", "Santiago", "2027-01-20T22:00:00+00:00"),
+    opening("rm-soon", "Santiago", "2027-01-08T21:00:00+00:00"),
+    opening("valpo-today", "Valparaíso", "2026-12-26T23:00:00+00:00"),
+    opening("valpo-past", "Valparaíso", "2026-12-22T23:00:00+00:00"),
+    opening("rm-visita", "Santiago", "2026-12-26T14:00:00+00:00", { eventType: "visita_guiada" }),
+  ]);
+  assert.deepEqual(result?.here.map((e) => e.id), ["rm-soon", "rm-late"]);
+  assert.deepEqual(result?.elsewhere.map((e) => e.id), ["valpo-today"]);
+  assert.equal(result?.hadOpeningsThisWeek, false);
+});
+
+test("findUpcomingOpenings: null while the región still has an opening this week, Sunday night included", () => {
+  // 01:00 UTC on Monday 28 is still Sunday 27 in Santiago.
+  assert.equal(upcomingFor([opening("sunday", "Santiago", "2026-12-28T01:00:00+00:00"), opening("next", "Santiago", "2027-01-08T21:00:00+00:00")]), null);
+});
+
+test("findUpcomingOpenings: tells a week whose openings are over from one that never had any", () => {
+  const result = upcomingFor([opening("tuesday", "Santiago", "2026-12-22T22:00:00+00:00"), opening("next", "Valparaíso", "2026-12-29T21:00:00+00:00")]);
+  assert.equal(result?.hadOpeningsThisWeek, true);
+  assert.deepEqual(result?.here, []);
+});
+
+test("findUpcomingOpenings: caps each group, and is null when nothing is coming up", () => {
+  const many = Array.from({ length: 6 }, (_, i) => opening(`v${i}`, "Valparaíso", `2027-01-0${i + 1}T21:00:00+00:00`));
+  assert.equal(upcomingFor(many, 4)?.elsewhere.length, 4);
+  assert.equal(upcomingFor([opening("past", "Santiago", "2026-12-22T22:00:00+00:00")]), null);
 });
