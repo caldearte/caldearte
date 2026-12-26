@@ -5,15 +5,16 @@ import { esCL } from "@/i18n/es-CL";
 import { adminRegionNameByRegionId, buildRegionMetaByCityId, regionIdFromAdminRegionName } from "@/lib/cities";
 import { shortRegionName } from "@/lib/regionNames";
 import { REGION_COOKIE, FAMILY_MODE_COOKIE, GEO_CONSENT_COOKIE, PRECISE_CITY_COOKIE, setCookie, pushRecentRegionId } from "@/lib/cookies";
-import { currentWeekInSantiago, fmtShort } from "@/lib/date";
+import { currentWeekInSantiago, fmtShort, santiagoDateOfIso } from "@/lib/date";
 import { requestPreciseCityId } from "@/lib/geolocation";
 import type { EventRecord, RegionMeta } from "@/lib/events";
-import type { RegionActivity } from "@/lib/event-utils";
+import type { RegionActivity, UpcomingOpenings } from "@/lib/event-utils";
 import Header from "./Header";
 import WeekHeading from "./WeekHeading";
 import RegionDropdown from "./RegionDropdown";
 import AgendaSection from "./AgendaSection";
 import CarteleraSection from "./CarteleraSection";
+import ProximasSection from "./ProximasSection";
 import CuratoriaBanner from "./CuratoriaBanner";
 import NewsletterSection from "./NewsletterSection";
 import NewsletterFindeCard from "./NewsletterFindeCard";
@@ -38,6 +39,7 @@ interface CalendarViewProps {
   rangeStart: string; // YYYY-MM-DD — the current week's Monday
   regionActivity: Record<string, RegionActivity>; // distinct events per región — RegionDropdown
   nextEvent: EventRecord | null; // empty-state fallback, beyond the current week
+  upcomingOpenings: UpcomingOpenings | null; // quiet current week only — see findUpcomingOpenings
   regions: RegionMeta[];
   newsletterStatus: NewsletterStatus | null; // from ?newsletter= — set by /newsletter/confirmar or /newsletter/baja's redirect
   // Called after a región or family-mode change, instead of
@@ -82,6 +84,7 @@ export default function CalendarView({
   rangeStart,
   regionActivity,
   nextEvent,
+  upcomingOpenings,
   regions,
   newsletterStatus,
   onRefreshNeeded = () => {},
@@ -145,6 +148,12 @@ export default function CalendarView({
 
   const isEmpty = inauguraciones.length === 0 && visitasGuiadas.length === 0 && exposActuales.length === 0;
 
+  const agenda = [...inauguraciones, ...visitasGuiadas];
+  // Something in this week's agenda still ahead (a visita guiada, on a
+  // quiet week) goes before the next openings; a week already over, after.
+  const agendaAhead = agenda.some((e) => e.openingDatetime !== null && santiagoDateOfIso(e.openingDatetime) >= today);
+  const proximas = upcomingOpenings && <ProximasSection openings={upcomingOpenings} regionName={regionName} />;
+
   return (
     <div className="w-full relative">
       <NewsletterStatusModal status={newsletterStatus} />
@@ -180,7 +189,9 @@ export default function CalendarView({
       <div className={`transition-opacity ${isRefreshing ? "opacity-50" : ""}`}>
         {isEmpty ? (
           <div className="py-10">
-            {nextEvent ? (
+            {proximas ? (
+              proximas
+            ) : nextEvent ? (
               <p className="font-geist text-[15px] text-text-primary">
                 {esCL.emptyWithNextEvent(
                   regionName,
@@ -201,14 +212,19 @@ export default function CalendarView({
           </div>
         ) : (
           <>
-            <AgendaSection
-              inauguraciones={inauguraciones}
-              visitasGuiadas={visitasGuiadas}
-              regionName={regionName}
-              today={today}
-              isCurrentWeek={isCurrentWeek}
-              viewSettled={viewSettled}
-            />
+            {!agendaAhead && proximas}
+            {/* With nothing at all this week, ProximasSection already says so. */}
+            {(agenda.length > 0 || !proximas) && (
+              <AgendaSection
+                inauguraciones={inauguraciones}
+                visitasGuiadas={visitasGuiadas}
+                regionName={regionName}
+                today={today}
+                isCurrentWeek={isCurrentWeek}
+                viewSettled={viewSettled}
+              />
+            )}
+            {agendaAhead && proximas}
             {/* The newsletter ask right where the visitor has just seen the
                 week's agenda (2026-10-16) — see NewsletterFindeCard. */}
             <div className="w-full mt-[40px] md:mt-[56px]">

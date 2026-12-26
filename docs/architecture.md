@@ -512,7 +512,12 @@ of their own; one continuous grid Monday to
 Sunday, the day's name over its first card and an invisible copy over
 the rest, so no column is left empty and photos in a row line up; on the
 current week, past days fold to one line in place; text rules shared with `flyer-v2.tsx` through
-`lib/social/flyerText.ts`); the unchanged `CuratoriaBanner`; the
+`lib/social/flyerText.ts`); on a current week with no inauguración left
+in the región, "Próximas inauguraciones" (`ProximasSection`, 2026-12-26:
+says so and shows up to 4 upcoming ones in the región and 4 elsewhere in
+Chile, from `findUpcomingOpenings`; it goes after the agenda if a visita
+guiada is still ahead, before it if the week is over, and also replaces
+the empty state of a región with nothing on); the unchanged `CuratoriaBanner`; the
 cartelera (`CarteleraSection` — "Últimos días" first, then a grid with
 comuna chips and "Ver las N" instead of pages); then this section's
 `EspaciosSection` and `NewsletterSection` side by side from lg up,

@@ -8,9 +8,11 @@ import {
   filterUpcomingInauguraciones,
   filterUpcomingVisitasGuiadas,
   findNextEvent,
+  findUpcomingOpenings,
   activityByRegion,
   type CityCounts,
   type RegionActivity,
+  type UpcomingOpenings,
 } from "@/lib/event-utils";
 import { buildRegionMetaByCityId, adminRegionNameByRegionId } from "@/lib/cities";
 import { resolveCityPickerContext, type CookieReader } from "@/lib/cityPickerContext";
@@ -45,6 +47,8 @@ export interface HomeViewModel {
   regionActivity: Record<string, RegionActivity>;
   cityThumbnails: Record<string, EventRecord[]>;
   nextEvent: EventRecord | null;
+  // Only on the current week, once the región has no inauguración left in it.
+  upcomingOpenings: UpcomingOpenings | null;
   regions: RegionMeta[];
   newsletterStatus: NewsletterStatus | null;
 }
@@ -114,6 +118,8 @@ export async function computeHomeViewModel({
 
   const nextEvent = findNextEvent(filterByRegion(visible, adminRegionName, metaByCityId), today, rangeEnd);
 
+  const upcomingOpenings = isCurrentWeek ? findUpcomingOpenings(visible, adminRegionName, metaByCityId, today, rangeStart, rangeEnd) : null;
+
   return {
     inauguraciones,
     visitasGuiadas,
@@ -133,6 +139,7 @@ export async function computeHomeViewModel({
     regionActivity,
     cityThumbnails,
     nextEvent,
+    upcomingOpenings,
     regions,
     newsletterStatus,
   };
