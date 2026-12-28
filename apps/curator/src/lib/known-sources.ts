@@ -803,6 +803,28 @@ export const KNOWN_SOURCES: KnownSource[] = [
     },
   },
   {
+    url: "https://www.espaciomatta.cl/web/wp-json/tribe/events/v1/events?per_page=50",
+    note:
+      'Centro Cultural Espacio Matta (Corporación Cultural de La Granja), encontrada 2026-12-28 por el grafo de coautores (@culturalagranja, en un post de Casa Mecenas). La Granja no tenía fuente propia. Es la API pública del plugin The Events Calendar; sin start_date devuelve desde hoy, incluidas las muestras en curso.\n\nLa cartelera es casi toda teatro, música y danza, por eso el includeFilter sobre título y descripción: medido contra las 194 actividades desde diciembre de 2025, pasan 4 y las 4 son exposiciones. "Muestra" queda fuera a propósito: sumaba conciertos y danza, ninguna exposición más. Pocas al año, pero dos inauguraciones de fin de 2026 no estaban en la base ("Ella" de Felipe Bunster y "El desarrollo de La Luz").\n\nLas inauguraciones vienen como actividad de un solo día con hora, a veces sin descripción: de ahí singleDayIsOpening. Su Instagram (4.700 posts, talleres y espectáculos) no se sigue como fuente, la web alcanza.',
+    lastReviewedAt: "2026-12-28",
+    extractor: {
+      kind: "wordpressRestApi",
+      resultsField: "events",
+      titleField: "title",
+      linkField: "url",
+      imageField: "image.url",
+      descriptionField: "description",
+      startDateField: "start_date",
+      endDateField: "end_date",
+      singleDayIsOpening: true,
+      includeFilter: {
+        pattern: /\bexposici[oó]n(es)?\b|\bexpon(e|en|ga)\b|\bartes? visual/i,
+        fields: ["title", "description"],
+      },
+    },
+    fixedLocation: { location: "La Granja", placeName: "Espacio Matta", address: "Av. Santa Rosa 9014, La Granja" },
+  },
+  {
     url: "https://culturaimo.muniovalle.cl/wp-json/wp/v2/posts?categories=52&per_page=20&_embed=1",
     note:
       'Corporación Cultural Municipal de Ovalle — noticias (categoría 52), encontrada 2026-12-20 en la medición de cobertura ("Liminal", no estaba en la base). Anuncia cada muestra de la Galería Homero Martínez Salas y de la Ventana Visual del Teatro Municipal, casi siempre con día y hora de inauguración: 11 desde marzo de 2026, ninguna en la base.\n\nFeed de noticias con includeFilter sobre título y bajada: pasan 13 de 73; el resto es teatro, música y cine. Sin fixedLocation: dos salas, el texto dice cuál. Su Instagram (@ovalle_cultura) no se sigue, la web alcanza.',

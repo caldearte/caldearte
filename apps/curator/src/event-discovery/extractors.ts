@@ -575,6 +575,14 @@ export interface WordpressRestConfig {
   // BrightSourceItem.publishedDate — see that field's own doc comment.
   // Absent means publishedDate stays null, unchanged default behavior.
   publishedDateField?: string;
+  // For an events plugin that stores an opening as an activity starting and
+  // ending the same day, with its hour in the start field (The Events
+  // Calendar, espaciomatta.cl, 2026-12-28: "2026-12-05 12:00:00", and an
+  // empty description). Read as a run, the show would end the day it opens
+  // and the hour would be lost, so it becomes structuredOpeningDatetime with
+  // no run dates. Multi-day items keep their run. Midnight means "no hour
+  // stated" and is left alone. Absent means unchanged default behavior.
+  singleDayIsOpening?: boolean;
 }
 
 // Same traversal as getStringPath below, but returns the raw value
@@ -614,6 +622,14 @@ function formatWpDate(raw: string | undefined): string | null {
   return null;
 }
 
+// See WordpressRestConfig.singleDayIsOpening. Local Chile time, "YYYY-MM-DDTHH:MM".
+function singleDayOpening(item: unknown, config: WordpressRestConfig): string | null {
+  if (!config.singleDayIsOpening) return null;
+  const start = getStringPath(item, config.startDateField)?.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  if (!start || start[2] === "00:00") return null;
+  return formatWpDate(getStringPath(item, config.endDateField)) === start[1] ? `${start[1]}T${start[2]}` : null;
+}
+
 // A WordPress REST API response is already structured — no HTML parsing,
 // no guessing which image belongs to which event, no need for Haiku to
 // interpret startDate/endDate at all when the source gives them exactly
@@ -651,6 +667,7 @@ export function extractWordpressItems(items: unknown[], config: WordpressRestCon
     const rawDescription = getStringPath(item, config.descriptionField);
     const narrowedDescription = (config.descriptionRegex && rawDescription?.match(config.descriptionRegex)?.[1]) || rawDescription;
     const description = narrowedDescription ? collapseWhitespace(narrowedDescription.replace(PAGE_BUILDER_SHORTCODE, " ")) || null : null;
+    const opening = singleDayOpening(item, config);
     return {
       title,
       sourceUrl: getStringPath(item, config.linkField) ?? fallbackUrl,
@@ -662,8 +679,9 @@ export function extractWordpressItems(items: unknown[], config: WordpressRestCon
       // (a raw hint for Haiku to interpret) has never applied to this shape.
       locationHint: null,
       rawDateText: description ?? "",
-      structuredStartDate: formatWpDate(getStringPath(item, config.startDateField)),
-      structuredEndDate: formatWpDate(getStringPath(item, config.endDateField)),
+      structuredStartDate: opening ? null : formatWpDate(getStringPath(item, config.startDateField)),
+      structuredEndDate: opening ? null : formatWpDate(getStringPath(item, config.endDateField)),
+      ...(opening ? { structuredOpeningDatetime: opening } : {}),
       publishedDate: formatWpDate(getStringPath(item, config.publishedDateField)),
       location: getStringPath(item, config.locationField) ?? null,
       placeName: getStringPath(item, config.placeNameField) ?? null,

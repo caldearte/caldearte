@@ -1055,6 +1055,40 @@ test("extractWordpressItems: descriptionRegex without a match keeps the whole de
   assert.equal(item.description, "Texto [sic] completo");
 });
 
+// --- singleDayIsOpening: The Events Calendar openings (espaciomatta.cl, 2026-12-28) ---
+
+const EVENTS_CALENDAR_CONFIG: WordpressRestConfig = {
+  kind: "wordpressRestApi",
+  titleField: "title",
+  linkField: "url",
+  imageField: "image.url",
+  descriptionField: "description",
+  startDateField: "start_date",
+  endDateField: "end_date",
+  singleDayIsOpening: true,
+};
+
+test("extractWordpressItems: singleDayIsOpening turns a same-day activity into the opening, without run dates (real espaciomatta.cl item)", () => {
+  const items = [{ title: "Inauguración Exposición El desarrollo de La Luz", url: "https://x.cl/1", description: "", start_date: "2026-12-05 12:00:00", end_date: "2026-12-05 12:00:00" }];
+  const [item] = extractWordpressItems(items, EVENTS_CALENDAR_CONFIG, "https://x.cl");
+  assert.equal(item.structuredOpeningDatetime, "2026-12-05T12:00");
+  assert.equal(item.structuredStartDate, null);
+  assert.equal(item.structuredEndDate, null);
+});
+
+test("extractWordpressItems: singleDayIsOpening keeps a multi-day run, and ignores an all-day item with no real hour", () => {
+  const items = [
+    { title: "Texturas Visuales", url: "https://x.cl/2", start_date: "2026-04-18 10:00:00", end_date: "2026-05-02 19:00:00" },
+    { title: "Exposición", url: "https://x.cl/3", start_date: "2026-04-18 00:00:00", end_date: "2026-04-18 23:59:59" },
+  ];
+  const [run, allDay] = extractWordpressItems(items, EVENTS_CALENDAR_CONFIG, "https://x.cl");
+  assert.equal(run.structuredOpeningDatetime, undefined);
+  assert.equal(run.structuredStartDate, "2026-04-18");
+  assert.equal(run.structuredEndDate, "2026-05-02");
+  assert.equal(allDay.structuredOpeningDatetime, undefined);
+  assert.equal(allDay.structuredStartDate, "2026-04-18");
+});
+
 // --- publishedDateField: the source post's own publish date (noticias.udec.cl, 2026-08-13) ---
 
 test("extractWordpressItems reads publishedDate from the configured field when set", () => {
