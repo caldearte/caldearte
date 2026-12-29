@@ -3243,4 +3243,39 @@ export const INSTAGRAM_ACCOUNTS: InstagramAccountConfig[] = [
   // Galería Garbo Goliardo (Las Condes, abrió en noviembre de 2026), Galería
   // Dasien (Ovalle), CASALAB (Talca), Egaña 60 (Puerto Montt), Casa Roja (La
   // Serena). artesaniasdechile sigue pendiente de decisión editorial.
+  // Ronda 2026-12-29: la semana del 30-12 al 06-01 parecía vacía y una
+  // búsqueda a mano encontró inauguraciones reales en estas tres cuentas.
+  // A comienzos de enero se concentran las muestras de egreso de las
+  // escuelas de arte (dentro del alcance; las de cierre de taller, no).
+  {
+    username: "arte.udp",
+    note:
+      "Evaluada 2026-12-29. Escuela de Arte de la Universidad Diego " +
+      "Portales. Anuncia \"Carácter\", su muestra anual de egreso, con " +
+      "fecha, hora y cierre (2027: 5 de enero 19:00, República 180); no la " +
+      "teníamos. También publica admisión y vida universitaria, que la " +
+      "curaduría filtra. Sin fixedLocation: comparte actividades en otras " +
+      "sedes.",
+    addedAt: "2026-12-29",
+  },
+  {
+    username: "escuelaarteuc",
+    note:
+      "Evaluada 2026-12-29. Escuela de Arte UC. Anuncia \"Ad Portas\", su " +
+      "muestra de egreso, con fecha, hora y lugar (7 de enero 19:00, Campus " +
+      "Oriente); no la teníamos aunque seguimos espaciovilches y " +
+      "galeriamacchina, del mismo campus. Sin fixedLocation: también " +
+      "difunde muestras de sus académicos y egresados en otras sedes.",
+    addedAt: "2026-12-29",
+  },
+  {
+    username: "culto_zapallar",
+    note:
+      "Evaluada 2026-12-29. CULTO, muestra colectiva anual de cerca de 60 " +
+      "artistas en el Teatro de Zapallar — 2.599 seguidores, 103 posts. " +
+      "Inaugura a comienzos de enero (XI edición: 2 de enero de 2027, " +
+      "19:30); casi sin actividad el resto del año, costo mínimo. Sin " +
+      "fixedLocation: hace actividades paralelas en otros locales.",
+    addedAt: "2026-12-29",
+  },
 ];
