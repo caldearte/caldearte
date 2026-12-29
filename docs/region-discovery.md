@@ -5597,3 +5597,25 @@ cycle). `shareOpeningAcrossSiblings` (`discover.ts`) now gives that opening to
 the sibling shows from the same post that start that same day at the same
 venue. It never shares a guided visit, and shares nothing when the post has
 two different openings.
+
+## Calendars of openings: one event per date (2026-12-29)
+
+Galería Réplica posted its degree cycle as one list of 16 opening dates, each
+with its artists and no titles. It was stored as a single event dated on the
+first opening, so the week of Dec 30 looked empty. Three changes:
+
+- `isOpeningCalendar` (`discover.ts`) spots a post with three or more dated
+  lines that speaks of shows or openings in the plural, and
+  `buildBrightSourceBlock` adds an instruction to **that item only**: one event
+  per date, titled after the cycle plus its artists when there is no title. The
+  same instruction in the system prompt also worked, but moved unrelated
+  verdicts (rejections of three borderline posts went from 5 to 15 of 42).
+- `isDistinctSibling` (`run.ts`) no longer treats shared title words as the same
+  show when two inauguraciones from one post open on different days.
+- A curation chunk cut off by `max_tokens` is retried once in two halves instead
+  of losing its 10 posts. Sixteen events are about 4k output tokens.
+
+Known limits: an account with a default venue keeps it for every date, even when
+the calendar places one of them elsewhere in the same comuna. And when a show's
+own post arrives later, with its real title, dedup may treat it as the event
+already stored and keep the provisional title.

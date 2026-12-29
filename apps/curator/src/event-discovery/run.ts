@@ -905,13 +905,24 @@ function sameSourceUrlUnlessDistinctShow(
 // SAFA"). Not extended to talleres or conversatorios: 79 days have no such
 // sibling, and "Exposición de cierre del taller de Fotografía Digital" is a
 // real show carrying that word.
+//
+// Shared title words don't count when the two open on different days
+// (2026-12-29): a calendar of openings ("Ciclo de egreso UACh", 16 dates in one
+// post) names every show after the cycle plus its artists, so all of them share
+// the cycle's words. Only between inauguraciones, and each title still needs
+// words the other lacks: "X" and "X - Inauguración" stay one event.
 function isDistinctSibling(sibling: ExistingEventInfo, c: EventCandidate): boolean {
   return (
     hasSignificantWords(c.title, c.placeName) &&
     !isGuidedVisitTitle(c.title) &&
-    !isLikelySameTitleWithoutRatio(sibling.title, c.title, c.placeName) &&
+    (opensOnAnotherDay(sibling, c) || !isLikelySameTitleWithoutRatio(sibling.title, c.title, c.placeName)) &&
     !isTitleSubsetOfOther(sibling.title, c.title, c.placeName)
   );
+}
+
+function opensOnAnotherDay(sibling: ExistingEventInfo, c: EventCandidate): boolean {
+  if (c.eventType !== "inauguracion" || !c.openingDatetime || !sibling.openingDatetime) return false;
+  return !sameAnchorDay(sibling, c);
 }
 
 // Extracted VERBATIM from insertCandidates (2026-10-02) so the safety net

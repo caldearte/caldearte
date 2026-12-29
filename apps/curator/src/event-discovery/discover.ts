@@ -1007,6 +1007,35 @@ export function enforceDateCompleteness(candidates: EventCandidate[]): EventCand
 // block. See docs/region-discovery.md's 2026-07-24 entry for the 3
 // separate production bugs (all "Haiku mis-transcribed a fact the code
 // already had") that motivated this.
+// A calendar of openings: one post listing several dates, each a different
+// show by different artists ("30/11 — Ángeles Urrea · Inti Estroz", 16 of them
+// in galería Réplica's degree cycle). The system prompt only splits a post when
+// every show has its own title, so that one came back as a single event dated on
+// the first opening and the other 15 never reached the calendar (2026-12-29).
+//
+// Detected in code and told only to that item, on purpose. The same words in
+// the system prompt fixed the calendar but moved unrelated verdicts: over 14
+// repetitions of three borderline real posts, rejections went from 5 to 15 of
+// 42. Three or more dated lines alone are not enough, since one show's
+// programme (opening, talk, guided visits) has them too: the text must also
+// speak of shows or openings in the plural.
+const CALENDAR_MIN_DATES = 3;
+const DATED_LINE =
+  /^[^\p{L}\d]*(?:(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)[\s,]+)?(\d{1,2})(?:\s*[/.]\s*(0?[1-9]|1[0-2])(?!\d)|\s+(?:de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre))(?=.*\p{L})/iu;
+
+export function isOpeningCalendar(text: string | null): boolean {
+  if (!text || !/\b(?:inauguraciones|exposiciones|muestras)\b/i.test(text)) return false;
+  const dates = new Set<string>();
+  for (const line of text.split("\n")) {
+    const m = line.match(DATED_LINE);
+    if (m) dates.add(`${Number(m[1])}/${(m[2] ?? m[3]).toLowerCase()}`);
+  }
+  return dates.size >= CALENDAR_MIN_DATES;
+}
+
+const CALENDAR_HINT =
+  "Aviso del código: este ítem parece un calendario con VARIAS fechas de inauguración. Si cada fecha es de una muestra distinta, con sus propios artistas, cada fecha es un evento aunque no tenga título propio: la primera va en la fila principal y TODAS las demás en `additionalEvents`, una por fecha, sin omitir ninguna y sin una fila para el ciclo completo. En cada una: `title` = el título propio de esa muestra o, si no lo tiene, el nombre breve del ciclo + \": \" + sus artistas (ej. \"Exposición de egreso UACh: Ana Pérez y Luis Soto\"); `artist` = solo los de esa fecha; `openingDatetime` = esa fecha, con la hora común si el texto da una para todas; `runStartDate`/`runEndDate` = null salvo que el texto diga las de ESA muestra (el rango del ciclo no es el de ninguna). Si en cambio son actividades o días de apertura de una sola muestra, sigue siendo UN evento con sus fechas de siempre.";
+
 export function buildBrightSourceBlock(items: BrightSourceItem[]): string {
   return items
     .map((item, index) => {
@@ -1029,6 +1058,7 @@ export function buildBrightSourceBlock(items: BrightSourceItem[]): string {
           : null,
         item.locationHint ? `Lugar mencionado en la fuente: ${item.locationHint}` : null,
         item.description ? `Descripción: ${item.description}` : null,
+        isOpeningCalendar(item.description) ? CALENDAR_HINT : null,
       ].filter((l): l is string => l !== null);
       return lines.join("\n");
     })
@@ -1532,8 +1562,8 @@ export async function curateBrightSourceItems(
   // more than one distinct event.
   const mergedByIndex: (EventCandidate[] | undefined)[] = new Array(items.length);
 
-  const curateChunk = async (chunkStart: number): Promise<void> => {
-    const chunk = items.slice(chunkStart, chunkStart + chunkSize);
+  const curateChunk = async (chunkStart: number, size: number, canSplit: boolean): Promise<void> => {
+    const chunk = items.slice(chunkStart, chunkStart + size);
     const block = buildBrightSourceBlock(chunk);
 
     const response = await client.messages.create({
@@ -1564,6 +1594,15 @@ export async function curateBrightSourceItems(
       // thrown away over one bad chunk (the exact loss that motivated
       // chunking in the first place).
       console.error(`[event-discovery] curateBrightSourceItems: chunk ${chunkStart}-${chunkStart + chunk.length - 1}: ${message}`);
+      // Cut off by max_tokens: the posts were fine, there was just too much to
+      // say about them. A calendar of 16 openings is ~4k tokens on its own
+      // (2026-12-29), and next to other multi-show posts it overflowed the
+      // chunk. Two halves, once: a runaway model costs at most two more calls.
+      if (response.stop_reason === "max_tokens" && canSplit && chunk.length > 1) {
+        const half = Math.ceil(chunk.length / 2);
+        console.log(`[event-discovery] curateBrightSourceItems: retrying chunk ${chunkStart}-${chunkStart + chunk.length - 1} in two halves`);
+        await Promise.all([curateChunk(chunkStart, half, false), curateChunk(chunkStart + half, chunk.length - half, false)]);
+      }
       return;
     }
 
@@ -1580,7 +1619,7 @@ export async function curateBrightSourceItems(
   const chunkStarts: number[] = [];
   for (let chunkStart = 0; chunkStart < items.length; chunkStart += chunkSize) chunkStarts.push(chunkStart);
   for (let i = 0; i < chunkStarts.length; i += CURATE_CONCURRENCY) {
-    await Promise.all(chunkStarts.slice(i, i + CURATE_CONCURRENCY).map(curateChunk));
+    await Promise.all(chunkStarts.slice(i, i + CURATE_CONCURRENCY).map((start) => curateChunk(start, chunkSize, true)));
   }
 
   // Drop any holes left by a failed chunk, keeping candidates/items
