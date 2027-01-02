@@ -36,3 +36,13 @@ test("isStalePublishYear compares only the year, not the month — same-year gap
   assert.equal(isStalePublishYear(new Date("2026-04-29T00:00:00Z"), referenceDate), false, "same year, different month — not flagged by design");
   assert.equal(isStalePublishYear(new Date("2026-07-01T00:00:00Z"), referenceDate), false, "same year, same month");
 });
+
+// Real case, 2027-01-01: @saladeobra and @ccm_la announced January shows on
+// December 31 and the next morning's run rejected both as stale.
+test("isStalePublishYear accepts a recent post from across the year turn, but not an old one", () => {
+  const referenceDate = new Date("2027-01-01T14:00:00Z");
+  assert.equal(isStalePublishYear(new Date("2026-12-31T00:00:00Z"), referenceDate), false, "announced yesterday");
+  assert.equal(isStalePublishYear(new Date("2026-10-15T00:00:00Z"), referenceDate), false, "long-running show announced in spring");
+  assert.equal(isStalePublishYear(new Date("2026-01-10T00:00:00Z"), referenceDate), true, "last January's post");
+  assert.equal(isStalePublishYear(new Date("2027-01-01T01:00:00Z"), new Date("2026-12-31T23:00:00Z")), false, "post already dated in the next year");
+});

@@ -55,6 +55,15 @@ export function extractPublishedDate(html: string): Date | null {
 // positives so far. A same-year-but-wrong-month case (found once: an
 // April opening curated into a July run) is a known, documented gap, not
 // covered by this check — revisit with more real data before tightening.
+//
+// Exception, added 2027-01-02: a different year within YEAR_TURN_GRACE_DAYS
+// is not stale. On January 1 the bare year comparison rejected two real
+// January shows announced on December 31. The stale cases it was built for
+// were all about 11 months old or more.
+const YEAR_TURN_GRACE_DAYS = 120;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export function isStalePublishYear(publishedDate: Date, referenceDate: Date): boolean {
-  return publishedDate.getUTCFullYear() !== referenceDate.getUTCFullYear();
+  if (publishedDate.getUTCFullYear() === referenceDate.getUTCFullYear()) return false;
+  return Math.abs(referenceDate.getTime() - publishedDate.getTime()) > YEAR_TURN_GRACE_DAYS * DAY_MS;
 }

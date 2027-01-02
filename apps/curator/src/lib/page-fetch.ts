@@ -179,6 +179,7 @@ interface EnrichCandidateLike {
   description: string | null;
   location: string;
   runStartDate: string | null;
+  curationReasoning?: string;
 }
 
 // Deliberately conservative: unknown per-request latency to arbitrary
@@ -317,6 +318,9 @@ async function processCandidate<T extends EnrichCandidateLike>(
         `[page-fetch] rejected ${c.sourceUrl}: real publish date ${publishedDate.toISOString().slice(0, 10)} doesn't match the curated year`,
       );
       c.status = "rejected";
+      // Without this the rejection is logged with Haiku's approving reason,
+      // which hid the year-turn bug of 2027-01-01 (see post-freshness.ts).
+      c.curationReasoning = `${c.curationReasoning ?? ""} [FILTRO DE CÓDIGO: publicación antigua (${publishedDate.toISOString().slice(0, 10)}); rechazado]`.trim();
     }
   } catch (err) {
     console.error(`[page-fetch] enrichment failed for ${c.sourceUrl}: ${(err as Error).message}`);

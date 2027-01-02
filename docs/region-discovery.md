@@ -649,6 +649,13 @@ the target year. The "Lafken Püllü" case above (same year, wrong month)
 is a known, **documented, unhandled gap** — revisit with more real
 same-year-mismatch data before tightening this rule.
 
+**Year-turn exception (2027-01-02):** on January 1 the bare year comparison
+rejected two real January shows announced on December 31. A post from
+another year is now stale only if it is also more than 120 days away from
+the run; the stale cases in the sample were about 11 months old or more.
+The rejection also leaves a `[FILTRO DE CÓDIGO: publicación antigua …]`
+marker: before, it was stored with Haiku's approving reason.
+
 Wired into `enrichCandidates`: previously a candidate was only re-fetched
 if it needed an image or a known-source opening-time extraction; now
 **every approved candidate with a `sourceUrl` is fetched**, since a stale
