@@ -615,6 +615,7 @@ test("enrichCandidates rejects an approved candidate whose real publish year doe
   await enrichCandidates([candidate], fetchImpl, new Date("2026-07-15T00:00:00Z"));
 
   assert.equal(candidate.status, "rejected");
+  assert.match((candidate as { curationReasoning?: string }).curationReasoning ?? "", /FILTRO DE CÓDIGO: publicación antigua \(2023-07-12\)/);
 });
 
 test("enrichCandidates leaves a fresh, same-year candidate approved", async () => {
